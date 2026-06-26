@@ -4,20 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state — read this first
 
-This repo currently holds **one file**: `spring_boot_skeleton_epmm_v23_consolidated.md`. That single
-Markdown document is a complete, self-contained "drop-in" specification of the **EPMM PM Certify**
-backend (Java 17 + Spring Boot 3.5.0 + Maven). Every artifact — all 41 Java files, `pom.xml`,
-`application.yaml`, `logback-spring.xml`, `Dockerfile`, `.dockerignore`, and 4 K8s manifests — lives
-**inside that document as fenced code blocks**, indexed by a table of contents (sections 1–65).
+The service now exists as a **real, buildable Maven project at the repo root**
+(`pom.xml`, `src/main/java/com/tsmc/pmc/...`, `src/main/resources/`, `k8s/`,
+`Dockerfile`), extracted from `spring_boot_skeleton_epmm_v23_consolidated.md`.
+That consolidated document is retained as the **historical skeleton / design
+reference** (its `## NN. \`path\`` sections map to the extracted files), but the
+extracted tree is now the working source of truth — make code changes there.
 
-There is **no extracted `src/` tree, no `pom.xml`, and no Maven wrapper on disk yet.** Before any
-build/run command works you must materialize the files from the document into the `epmm-pm-certify/`
-layout shown in section 1 ("Project tree"). Each `## NN. \`path\`` heading names the target file; the
-code block beneath it is that file's contents.
-
-The document is the source of truth. When asked to "change the code," clarify whether the user wants
-the change made **in the document** (the spec) or in an **extracted project** — and keep the two in
-sync if both exist.
+Targeted best-practice fixes have been applied on top of the verbatim extraction
+(see `docs/superpowers/specs/2026-06-27-spring-boot-best-practices-review-and-targeted-fixes-design.md`):
+sign-off writes moved into `ExamResultWriter` so `REQUIRES_NEW` actually applies;
+the invalid `import ... as` aliasing replaced; `sect_id` removed from metric tags;
+the dead `ApiResponseAdvice` deleted.
 
 ## Commands (apply to the extracted project)
 
@@ -37,9 +35,9 @@ sync if both exist.
 docker build -t epmm-pm-certify:local .
 ```
 
-The document references `./mvnw` everywhere, but the wrapper is not listed in the project tree —
-generate it (`mvn -N wrapper:wrapper`) or use a system `mvn`. Deploy/verify/rollback runbooks are in
-document sections 62–64.
+The Maven wrapper (`mvnw` / `mvnw.cmd`) is generated and committed, so
+`./mvnw -B clean package` works without a system Maven. Deploy/verify/rollback
+runbooks remain in document sections 62–64.
 
 ## Architecture (the parts that span multiple files)
 
