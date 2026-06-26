@@ -63,14 +63,14 @@ public class ExamConfigService {
                             v.getFormNo(),
                             "Y".equalsIgnoreCase(v.getConfiguredFlag())))
                     .toList();
-            catalogMetrics.resultSize(sectId).record(result.size());
+            catalogMetrics.resultSize().record(result.size());
             return result;
         } catch (RuntimeException e) {
             outcome = "failed";
             throw new BusinessException(
                     "ExamConfigService.findCatalogBySect.failed.: " + e.getMessage(), e);
         } finally {
-            sample.stop(catalogMetrics.queryTimer(sectId, outcome));
+            sample.stop(catalogMetrics.queryTimer(outcome));
         }
     }
 

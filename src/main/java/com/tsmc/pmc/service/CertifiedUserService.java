@@ -55,7 +55,7 @@ public class CertifiedUserService {
                     sectId, gmpTypeName, prdctyFunction);
 
             jdbcMetrics.recordFetch(rows.size(), FETCH_SIZE);
-            qualMetrics.rowsReturned(sectId).increment(rows.size());
+            qualMetrics.rowsReturned().increment(rows.size());
 
             // 2. decode bytes -> Strings via the v20/v21 reflective decoder
             //    The view returns emplChnsName as byte[]; the row record's component
@@ -82,14 +82,14 @@ public class CertifiedUserService {
                     .map(e -> new GroupCertification(e.getKey().gmp, e.getKey().func, e.getValue()))
                     .toList();
 
-            qualMetrics.groupsReturned(sectId).increment(result.size());
+            qualMetrics.groupsReturned().increment(result.size());
             return result;
         } catch (RuntimeException e) {
             outcome = "failed";
             throw new BusinessException(
                     "CertifiedUserService.findGroupCertificationsForSection.failed.: " + e.getMessage(), e);
         } finally {
-            sample.stop(qualMetrics.queryTimer(sectId, outcome));
+            sample.stop(qualMetrics.queryTimer(outcome));
         }
     }
 
