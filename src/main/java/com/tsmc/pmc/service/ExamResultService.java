@@ -14,36 +14,36 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-
 @Service
-@Transactional(readOnly = true)
 public class ExamResultService {
 
     private static final Logger log = LoggerFactory.getLogger(ExamResultService.class);
-    private static final int PASSING_SCORE = 80;
 
     private final ExamResultRepository repo;
+    private final ExamResultWriter writer;
     private final SignOffClient signOffClient;
     private final ExamMetrics examMetrics;
 
     public ExamResultService(ExamResultRepository repo,
+                             ExamResultWriter writer,
                              SignOffClient signOffClient,
                              ExamMetrics examMetrics) {
         this.repo = repo;
+        this.writer = writer;
         this.signOffClient = signOffClient;
         this.examMetrics = examMetrics;
     }
 
     @Tracked
+    @Transactional(readOnly = true)
     public PageResponse<ExamResultDto> list(String acctName, String gmp, String func, Pageable pageable) {
         return PageResponse.of(repo.searchPaged(acctName, gmp, func, pageable).map(this::toDto));
     }
 
     @Tracked
+    @Transactional(readOnly = true)
     public ExamResultDto get(Long id) {
         return repo.findById(id)
                 .map(this::toDto)
@@ -52,31 +52,20 @@ public class ExamResultService {
     }
 
     /**
-     * Submit -> save in own transaction -> attempt sign-off in caller thread, but
-     * outside the transaction (so a slow/failed sign-off doesn't hold a DB connection).
+     * Orchestration only — intentionally NOT @Transactional, so no DB transaction is
+     * held across the external sign-off call. The actual writes run in their own
+     * REQUIRES_NEW transactions inside ExamResultWriter (reached through the proxy).
+     * A failed sign-off does not roll back the saved result; it stays PENDING for the
+     * hourly ReconcileService to retry.
      */
     @Tracked
     public ExamResultDto submit(ExamResultCreateRequest req) {
-        ExamResultDto saved = saveResult(req);
-        if (saved.score() >= PASSING_SCORE) {
+        ExamResultEntity savedEntity = writer.saveResult(req);
+        ExamResultDto saved = toDto(savedEntity);
+        if ("PENDING".equals(saved.signOffStatus())) {
             attemptSignOff(saved);
         }
         return saved;
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    protected ExamResultDto saveResult(ExamResultCreateRequest req) {
-        ExamResultEntity e = new ExamResultEntity();
-        e.setTsmcAcctName(req.tsmcAcctName());
-        e.setGmpTypeName(req.gmpTypeName());
-        e.setPrdctyFunction(req.prdctyFunction());
-        e.setFormNo(req.formNo());
-        e.setScore(req.score());
-        e.setExamTime(req.examTime() != null ? req.examTime() : Instant.now());
-        e.setSignOffStatus(req.score() >= PASSING_SCORE ? "PENDING" : "NOT_REQUIRED");
-        e.setUpdateUser(req.updateUser());
-        e.setUpdateTime(Instant.now());
-        return toDto(repo.save(e));
     }
 
     private void attemptSignOff(ExamResultDto saved) {
@@ -89,21 +78,16 @@ public class ExamResultService {
                     saved.formNo()));
             if (resp.success()) {
                 examMetrics.signoffOutcome("success");
-                markSignOffStatus(saved.id(), "SIGNED");
+                writer.markSignOffStatus(saved.id(), "SIGNED");
             } else {
                 examMetrics.signoffOutcome("failed");
                 log.warn("Sign-off rejected for id={}: {}", saved.id(), resp.message());
             }
         } catch (Exception e) {
             examMetrics.signoffOutcome("failed");
-            log.warn("Sign-off failed for id={}: {} ??reconcile will retry", saved.id(), e.getMessage());
+            log.warn("Sign-off failed for id={}: {} — reconcile will retry", saved.id(), e.getMessage());
             // Do NOT rethrow. The caller already has a successful save.
         }
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    protected void markSignOffStatus(Long id, String status) {
-        repo.updateSignOffStatus(id, status, Instant.now());
     }
 
     private ExamResultDto toDto(ExamResultEntity e) {
