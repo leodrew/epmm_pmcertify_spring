@@ -1,0 +1,40 @@
+# Build outputs
+target/
+**/target/
+*.jar
+*.war
+
+# IDE noise
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# VCS
+.git/
+.gitignore
+.gitattributes
+
+# Local env
+.env
+.env.local
+*.local
+
+# Logs / dumps
+*.log
+*.hprof
+heapdump*
+
+# Tests / docs we don't need in the image
+README.md
+docs/
+*.md
+k8s/

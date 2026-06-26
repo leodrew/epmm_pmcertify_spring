@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: epmm-pm-certify-config
+  namespace: epmm
+  labels:
+    app: epmm-pm-certify
+    app.kubernetes.io/name: epmm-pm-certify
+    app.kubernetes.io/component: backend
+data:
+  # ---- Environment marker -----------------------------------------------
+  ENV: "prod"
+  SPRING_PROFILES_ACTIVE: "prod"
+
+  # ---- Database (host/port/service-name only ??credentials in Secret) ---
+  DB_HOST: "ora-host"
+  DB_PORT: "1521"
+  DB_SERVICE: "SVC"
+
+  # ---- External services ------------------------------------------------
+  SIGNOFF_URL: "https://signoff-svc:8443/api/v1"
+
+  # ---- CORS -------------------------------------------------------------
+  CORS_ORIGINS: "https://epmm-pm-certify.tsmc.com"
+
+  # ---- Logging level overrides (optional ??bump these to DEBUG when troubleshooting) ----
+  LOGGING_LEVEL_COM_TSMC_PMC: "INFO"
+  LOGGING_LEVEL_ORG_HIBERNATE_SQL: "INFO"
+  LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND: "INFO"
