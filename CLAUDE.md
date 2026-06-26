@@ -47,7 +47,6 @@ are used for DTOs and request bodies; JPA entities never leave the service layer
 **Unified response envelope.** Every endpoint returns `ApiResponse<T>` = `{ success, result, err }`
 (`common/ApiResponse.java`). `GlobalExceptionHandler` maps every exception into the same envelope, and
 business error messages follow a strict convention: `"<ClassName>.<methodName>.failed.: <reason>"`.
-`ApiResponseAdvice` only wraps non-envelope return types and is otherwise a no-op.
 
 **URL / context-path convention (easy to break).** The prefix `/rs/EpmmPmCertify/api/v1/...` is baked
 into each controller's `@RequestMapping` — there is deliberately **no `server.servlet.context-path`**,
@@ -74,12 +73,14 @@ or scraping (see the rollback table in section 64).
   adding write paths.
 - **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead + time limiter,
   all under the instance name `signOff` (configured in `application.yaml`).
-- **Transactions:** services are `@Transactional(readOnly = true)` by default; mutations add
-  `@Transactional`. `ExamResultService.submit` saves the result, then attempts sign-off **outside** the
-  DB transaction — a failed sign-off does **not** roll back the save; the row is left `PENDING` and an
-  hourly `@Scheduled` `ReconcileService` cron is meant to retry. (Note: `submit` calls `saveResult` /
-  `markSignOffStatus` via plain `this.` self-invocation, so their `REQUIRES_NEW` propagation is not
-  actually applied by the Spring proxy — relevant if you touch this flow.)
+- **Transactions:** services are `@Transactional(readOnly = true)` by default (class-level on
+  `ExamConfigService`/`CertifiedUserService`; per read method on `ExamResultService`).
+  `ExamResultService.submit` is non-transactional orchestration: it delegates the two writes to a
+  separate injected `ExamResultWriter` bean whose methods are `@Transactional(REQUIRES_NEW)`. The
+  writer is a separate bean on purpose — a self-invoked `@Transactional` method is ignored by the
+  Spring proxy, so the propagation only applies when the call crosses a bean boundary. Sign-off is
+  attempted **outside** any DB transaction; a failed sign-off does **not** roll back the save — the
+  row is left `PENDING` for the hourly `@Scheduled` `ReconcileService` cron to retry.
 
 **The MS950 / US7ASCII charset quirk (non-obvious, has a checklist item).** The Oracle column
 `part.part_user.empl_chns_name` is declared `US7ASCII` but actually stores **MS950 (Big5)** bytes for
@@ -104,11 +105,13 @@ Before deploying, search-replace the placeholders called out in section 1 of the
 `ora-host:1521/SVC`, `signoff-svc:8443/...`). JVM container flags are passed via `JAVA_TOOL_OPTIONS`
 (`MaxRAMPercentage=70`).
 
-## Gotchas when extracting code from the document
+## Reading the historical skeleton document
 
-- The three controllers (`ExamConfigController`, `ExamResultController`, `CertifiedUserController`) use
-  `import io.swagger.v3.oas.annotations.responses.ApiResponse as SwaggerApiResponse;`. **Java has no
-  import aliasing** — this will not compile as written. Replace it with a fully-qualified reference (or
-  a rename) when materializing those files.
+The consolidated `.md` is kept only as a design reference; the extracted tree is authoritative. Two
+things to know if you ever copy from it again:
+
+- Its three controllers use `import io.swagger.v3.oas.annotations.responses.ApiResponse as SwaggerApiResponse;`
+  — **invalid Java** (no import aliasing). The extracted controllers already replace this with
+  fully-qualified Swagger annotations; don't reintroduce the alias.
 - `vNN` / `vNN §N` tags throughout the document (e.g. "v22 baseline", "v23 §13") are change-provenance
   markers explaining why a decision was made — they are not files, packages, or code.
