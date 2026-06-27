@@ -9,9 +9,9 @@ import org.springframework.web.filter.ShallowEtagHeaderFilter;
 public class HttpFilterConfig {
 
     /**
-     * v23 禮15 ??ETag for catalog responses.
+     * v23 §15 — ETag for catalog responses.
      *
-     * Scoped to /exam-configs/* only ??ETag computation hashes the response body,
+     * Scoped to /exam-configs/* only — ETag computation hashes the response body,
      * so applying it to all endpoints would waste CPU on responses that change every call.
      */
     @Bean

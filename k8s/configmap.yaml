@@ -12,7 +12,7 @@ data:
   ENV: "prod"
   SPRING_PROFILES_ACTIVE: "prod"
 
-  # ---- Database (host/port/service-name only ??credentials in Secret) ---
+  # ---- Database (host/port/service-name only — credentials in Secret) ---
   DB_HOST: "ora-host"
   DB_PORT: "1521"
   DB_SERVICE: "SVC"
@@ -23,7 +23,7 @@ data:
   # ---- CORS -------------------------------------------------------------
   CORS_ORIGINS: "https://epmm-pm-certify.tsmc.com"
 
-  # ---- Logging level overrides (optional ??bump these to DEBUG when troubleshooting) ----
+  # ---- Logging level overrides (optional — bump these to DEBUG when troubleshooting) ----
   LOGGING_LEVEL_COM_TSMC_PMC: "INFO"
   LOGGING_LEVEL_ORG_HIBERNATE_SQL: "INFO"
   LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND: "INFO"

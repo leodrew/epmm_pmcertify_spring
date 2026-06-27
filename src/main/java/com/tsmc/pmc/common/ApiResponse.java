@@ -9,10 +9,10 @@ public record ApiResponse<T>(
         @Schema(description = "Whether the call succeeded", example = "true")
         boolean success,
 
-        @Schema(description = "Payload ??varies by endpoint. null on error.")
+        @Schema(description = "Payload — varies by endpoint. null on error.")
         T result,
 
-        @Schema(description = "Error message ??empty when success=true", example = "")
+        @Schema(description = "Error message — empty when success=true", example = "")
         String err
 ) {
 

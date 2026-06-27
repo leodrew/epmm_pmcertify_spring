@@ -15,11 +15,11 @@ import java.util.concurrent.ConcurrentMap;
  * and constructs a new record where those fields hold the decoded String.
  *
  * v20: original implementation, supported String inputs only.
- * v21: extended to recognize byte[] inputs (preferred path ??see codec javadoc).
+ * v21: extended to recognize byte[] inputs (preferred path — see codec javadoc).
  *
  * Per record class:
  *   - resolveDescriptor() walks components ONCE, caches the descriptor,
- *     and never reflects again ??only invokes pre-resolved accessors.
+ *     and never reflects again — only invokes pre-resolved accessors.
  */
 @Component
 public class RecordCharsetDecoder {

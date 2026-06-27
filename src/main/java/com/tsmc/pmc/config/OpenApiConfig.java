@@ -42,7 +42,7 @@ public class OpenApiConfig {
                 ))
                 .components(new Components()
                         .addResponses("ValidationError", new ApiResponse()
-                                .description("Validation error ??see `err` field for the specific reason")
+                                .description("Validation error — see `err` field for the specific reason")
                                 .content(new Content().addMediaType("application/json",
                                         new MediaType().example("""
                                                 {
@@ -51,7 +51,7 @@ public class OpenApiConfig {
                                                   "err": "<ControllerName>.<methodName>.failed.: <reason>"
                                                 }"""))))
                         .addResponses("InternalError", new ApiResponse()
-                                .description("Internal error ??DB exception, external service down, etc.")
+                                .description("Internal error — DB exception, external service down, etc.")
                                 .content(new Content().addMediaType("application/json",
                                         new MediaType().example("""
                                                 {

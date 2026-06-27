@@ -59,10 +59,10 @@ public interface ExamConfigRepository extends JpaRepository<ExamConfigEntity, Ex
 
     /**
      * v15: catalog as flat list.
-     * The catalog source is a representative CTE ??replace `catalog_src` with your
+     * The catalog source is a representative CTE — replace `catalog_src` with your
      * real upstream view (e.g. equipment-derived (GMP, FUNCTION, FORM_NO) tuples).
      *
-     * v23 禮11.2: explicit fetch_size override = 500 for this large-result query.
+     * v23 §11.2: explicit fetch_size override = 500 for this large-result query.
      */
     @Query(nativeQuery = true, value = """
             WITH catalog_src AS (

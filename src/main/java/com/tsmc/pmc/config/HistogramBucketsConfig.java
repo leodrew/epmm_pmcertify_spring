@@ -12,7 +12,7 @@ import java.time.Duration;
 public class HistogramBucketsConfig {
 
     /**
-     * v10 ??HTTP server SLO buckets (10ms..3s).
+     * v10 — HTTP server SLO buckets (10ms..3s).
      * Right for an HTTP API targeting sub-second user-perceived latency.
      */
     @Bean
@@ -38,7 +38,7 @@ public class HistogramBucketsConfig {
     }
 
     /**
-     * v10 ??generic @Tracked aspect timer (10ms..1s).
+     * v10 — generic @Tracked aspect timer (10ms..1s).
      * Per-service-method execution duration.
      */
     @Bean
@@ -63,8 +63,8 @@ public class HistogramBucketsConfig {
     }
 
     /**
-     * v10 ??sign-off external call (100ms..30s).
-     * Wider buckets ??external service.
+     * v10 — sign-off external call (100ms..30s).
+     * Wider buckets — external service.
      */
     @Bean
     public MeterFilter signOffDurationSloBuckets() {

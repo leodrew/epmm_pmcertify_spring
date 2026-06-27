@@ -24,10 +24,10 @@ import java.time.Instant;
 import java.util.List;
 
 @Service
-@Transactional(readOnly = true)              // v23 禮12 ??read-only by default
+@Transactional(readOnly = true)              // v23 §12 — read-only by default
 public class ExamConfigService {
 
-    private static final int FETCH_SIZE = 100;       // v23 禮11.2 ??also configured in YAML
+    private static final int FETCH_SIZE = 100;       // v23 §11.2 — also configured in YAML
 
     private final ExamConfigRepository repo;
     private final CatalogMetrics catalogMetrics;
@@ -45,8 +45,8 @@ public class ExamConfigService {
 
     /**
      * v15: catalog returns flat list with boolean `configured`.
-     * v23 禮13: cached for 10 min per sectId.
-     * v23 禮18: dedicated timer + result-size summary.
+     * v23 §13: cached for 10 min per sectId.
+     * v23 §18: dedicated timer + result-size summary.
      */
     @Cacheable(value = CacheConfig.CATALOG_BY_SECT, key = "#sectId")
     @Tracked

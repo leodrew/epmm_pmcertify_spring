@@ -37,13 +37,13 @@ public class ExamConfigController {
             description = """
                     ### Two mutually exclusive modes
                     
-                    **Catalog mode** ??provide `sectId`. Returns the full universe of
+                    **Catalog mode** — provide `sectId`. Returns the full universe of
                     (GMP, FUNCTION, FORM_NO) combinations derivable from equipment in
                     that section, each row tagged `configured = true` (already in
                     `EPMM_PM_CERTIFY_EXAM_CFG`) or `false` (catalog-only). Returns a
-                    flat list ??no pagination.
+                    flat list — no pagination.
                     
-                    **Group mode** ??provide `gmpTypeName` + `prdctyFunction`. Returns
+                    **Group mode** — provide `gmpTypeName` + `prdctyFunction`. Returns
                     paginated, configured-only rows for that group.
                     
                     Exactly one mode must be specified. Specifying both or neither
@@ -53,7 +53,7 @@ public class ExamConfigController {
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "200",
-                    description = "Success ??flat list (catalog) or paged response (group)",
+                    description = "Success — flat list (catalog) or paged response (group)",
                     content = @Content(
                             mediaType = "application/json",
                             examples = {
@@ -131,7 +131,7 @@ public class ExamConfigController {
 
     @Operation(summary = "Create one exam configuration")
     @ApiResponses(value = {
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Created ??returns the new row"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Created — returns the new row"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", ref = "#/components/responses/ValidationError"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", ref = "#/components/responses/InternalError")
     })

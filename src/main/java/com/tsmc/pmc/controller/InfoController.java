@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.Map;
 
-@Tag(name = "Info", description = "Service introspection ??name, version, build time")
+@Tag(name = "Info", description = "Service introspection — name, version, build time")
 @RestController
 @RequestMapping("/rs/EpmmPmCertify/api/v1/info")
 public class InfoController {

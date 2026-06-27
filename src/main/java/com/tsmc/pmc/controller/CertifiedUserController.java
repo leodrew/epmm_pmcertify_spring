@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @Tag(name = "Certified Users",
-     description = "Per-section, per-(gmp,function) certification status ??hierarchical view")
+     description = "Per-section, per-(gmp,function) certification status — hierarchical view")
 @RestController
 @RequestMapping("/rs/EpmmPmCertify/api/v1/certified-users")
 public class CertifiedUserController {
@@ -33,27 +33,27 @@ public class CertifiedUserController {
                     filters. Returns one block per (gmp, function) pair with a nested `userList`.
                     
                     Each user row carries `emplId`, `tsmcAcctName`, `emplChnsName`, and `isCertified`.
-                    Users come from `part.PART_USER` joined through the section's equipment chain ??                    pulling in users from any section that shares GMP types with `:sectId`.
+                    Users come from `part.PART_USER` joined through the section's equipment chain —                     pulling in users from any section that shares GMP types with `:sectId`.
                     
                     The `emplChnsName` field is decoded from MS950 bytes (the underlying column is
-                    declared US7ASCII in Oracle but actually holds MS950 bytes ??see v21 patch).
+                    declared US7ASCII in Oracle but actually holds MS950 bytes — see v21 patch).
                     """
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
-                    description = "Hierarchical list ??one block per (gmp,function) pair"),
+                    description = "Hierarchical list — one block per (gmp,function) pair"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", ref = "#/components/responses/ValidationError"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", ref = "#/components/responses/InternalError")
     })
     @GetMapping("/qualification-all")
     public ApiResponse<List<GroupCertification>> qualificationAll(
-            @Parameter(description = "Section ID ??required.", example = "00241301", required = true)
+            @Parameter(description = "Section ID — required.", example = "00241301", required = true)
             @RequestParam String sectId,
 
-            @Parameter(description = "Optional filter ??only this GMP type.", example = "GMP01")
+            @Parameter(description = "Optional filter — only this GMP type.", example = "GMP01")
             @RequestParam(required = false) String gmpTypeName,
 
-            @Parameter(description = "Optional filter ??only this function.", example = "F-LITHO-01")
+            @Parameter(description = "Optional filter — only this function.", example = "F-LITHO-01")
             @RequestParam(required = false) String prdctyFunction) {
 
         if (sectId == null || sectId.isBlank()) {

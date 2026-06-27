@@ -5,13 +5,13 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
 
 /**
- * v23 禮20 ??estimated JDBC fetch round trips.
+ * v23 §20 — estimated JDBC fetch round trips.
  *
  * Standard Hibernate metrics don't expose round-trip count directly. Compute it
  * from result row count + fetch size: trips = ceil(rows / fetch_size).
  *
  * Used by callers (e.g. ExamConfigService.findCatalogBySect) to confirm that
- * fetch_size tuning (v23 禮11.2) actually took effect.
+ * fetch_size tuning (v23 §11.2) actually took effect.
  */
 @Component
 public class JdbcMetrics {

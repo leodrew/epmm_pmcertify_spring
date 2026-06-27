@@ -13,25 +13,25 @@ import java.util.List;
 
 /**
  * Reuses ExamConfigEntity ID type for type discipline; CertifiedUserRepository
- * is read-only ??no entity write paths. The mapping is via projection only.
+ * is read-only — no entity write paths. The mapping is via projection only.
  */
 @Repository
 public interface CertifiedUserRepository extends JpaRepository<ExamConfigEntity, ExamConfigId> {
 
     /**
-     * v18 ??section-driven hierarchical certification view, flat output.
-     * v21 ??emplChnsName wrapped in UTL_RAW.CAST_TO_RAW so JDBC delivers raw bytes
+     * v18 — section-driven hierarchical certification view, flat output.
+     * v21 — emplChnsName wrapped in UTL_RAW.CAST_TO_RAW so JDBC delivers raw bytes
      *        (bypasses NLS conversion). The receiving projection's getter returns byte[].
      *
-     * Caller is responsible for grouping by (gmp, function) ??done in the service.
+     * Caller is responsible for grouping by (gmp, function) — done in the service.
      *
      * The CTEs:
-     *   gmp_type_names_cte ??distinct GMP types of equipment in :sectId
-     *   sect_ids_cte       ??every section that contains equipment of any of those GMP types
-     *   user_cte           ??every user assigned to any equipment in any of those sections
-     *   form_cte           ??every (gmp,function,formNo) configured as ACTIVE in EPMM_PM_CERTIFY_EXAM_CFG
+     *   gmp_type_names_cte — distinct GMP types of equipment in :sectId
+     *   sect_ids_cte       — every section that contains equipment of any of those GMP types
+     *   user_cte           — every user assigned to any equipment in any of those sections
+     *   form_cte           — every (gmp,function,formNo) configured as ACTIVE in EPMM_PM_CERTIFY_EXAM_CFG
      *                        (filtered by optional :gmpTypeName / :prdctyFunction)
-     *   certified_cte      ??every (acct, gmp, function, formNo) with a passing exam result + sign-off
+     *   certified_cte      — every (acct, gmp, function, formNo) with a passing exam result + sign-off
      *
      * The final SELECT joins users ? forms cartesian, LEFT JOINs certified, builds isCertified.
      */

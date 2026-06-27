@@ -18,10 +18,10 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-@Transactional(readOnly = true)              // v23 禮12
+@Transactional(readOnly = true)              // v23 §12
 public class CertifiedUserService {
 
-    private static final int FETCH_SIZE = 500;     // override per v23 禮11.2 ??large result sets
+    private static final int FETCH_SIZE = 500;     // override per v23 §11.2 — large result sets
 
     private final CertifiedUserRepository repo;
     private final RecordCharsetDecoder decoder;
@@ -39,9 +39,9 @@ public class CertifiedUserService {
     }
 
     /**
-     * v18 ??section-driven hierarchical view.
-     * v21 ??emplChnsName arrives as byte[] (UTL_RAW.CAST_TO_RAW), decoded here via @CharsetDecode("MS950").
-     * v23 ??dedicated timer + row counter + JDBC metric.
+     * v18 — section-driven hierarchical view.
+     * v21 — emplChnsName arrives as byte[] (UTL_RAW.CAST_TO_RAW), decoded here via @CharsetDecode("MS950").
+     * v23 — dedicated timer + row counter + JDBC metric.
      */
     @Tracked
     public List<GroupCertification> findGroupCertificationsForSection(
@@ -50,7 +50,7 @@ public class CertifiedUserService {
         Timer.Sample sample = Timer.start();
         String outcome = "success";
         try {
-            // 1. fetch flat ??one row per (gmp, function, user) triple
+            // 1. fetch flat — one row per (gmp, function, user) triple
             List<GroupUserCertificationView> rows = repo.findGroupCertificationsForSection(
                     sectId, gmpTypeName, prdctyFunction);
 

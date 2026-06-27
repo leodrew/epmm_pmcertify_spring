@@ -7,11 +7,11 @@ import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * v23 禮21 ??emits two gauges so the dashboard can answer:
- *   - app.reconcile.lag.seconds ??time since last successful reconcile
- *   - app.reconcile.last.outcome ??1 if last reconcile succeeded, else 0
+ * v23 §21 — emits two gauges so the dashboard can answer:
+ *   - app.reconcile.lag.seconds — time since last successful reconcile
+ *   - app.reconcile.last.outcome — 1 if last reconcile succeeded, else 0
  *
- * Until recordSuccess() is called, lag reads as "seconds since UNIX epoch" ??a
+ * Until recordSuccess() is called, lag reads as "seconds since UNIX epoch" — a
  * huge number that immediately fires any sensible alert. Correct: a fresh pod
  * that hasn't reconciled yet IS in the alarm state.
  */

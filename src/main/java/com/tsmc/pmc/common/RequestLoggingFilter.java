@@ -50,7 +50,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
-        // skip noisy probes / scrape ??they'd dominate the log otherwise
+        // skip noisy probes / scrape — they'd dominate the log otherwise
         String uri = req.getRequestURI();
         return uri.startsWith("/actuator/")
             || uri.startsWith("/rs/EpmmPmCertify/swagger-ui")

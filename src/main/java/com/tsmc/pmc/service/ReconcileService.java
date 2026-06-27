@@ -25,7 +25,7 @@ public class ReconcileService {
     }
 
     /**
-     * v23 禮21 ??every successful reconcile updates the lag gauge.
+     * v23 §21 — every successful reconcile updates the lag gauge.
      * Cron: top of every hour.
      */
     @Tracked
@@ -35,7 +35,7 @@ public class ReconcileService {
         long start = System.currentTimeMillis();
         try {
             int pending = repo.countBySignOffStatus("PENDING");
-            log.info("Reconcile starting ??{} PENDING rows", pending);
+            log.info("Reconcile starting — {} PENDING rows", pending);
             // Real implementation would iterate, retry sign-off, mark SIGNED/FAILED.
             // For this skeleton we just observe the count.
             doReconcile(pending);
@@ -49,6 +49,6 @@ public class ReconcileService {
     }
 
     protected void doReconcile(int pending) {
-        // body intentionally minimal ??extension point
+        // body intentionally minimal — extension point
     }
 }

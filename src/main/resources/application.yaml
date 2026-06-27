@@ -1,17 +1,17 @@
 server:
   port: 8080
-  # NOTE: NO server.servlet.context-path ??v8 moved the prefix into each
+  # NOTE: NO server.servlet.context-path — v8 moved the prefix into each
   # @RequestMapping so actuator stays at root for K8s probes / Prometheus scrape.
   tomcat:
     threads:
-      max: 80                                  # v23 禮7 ??was default 200, sized to load
+      max: 80                                  # v23 §7 — was default 200, sized to load
       min-spare: 16
     accept-count: 100
     max-connections: 8192
     connection-timeout: 10s
     keep-alive-timeout: 60s
     max-keep-alive-requests: 100
-  compression:                                 # v23 禮14
+  compression:                                 # v23 §14
     enabled: true
     mime-types:
       - application/json
@@ -28,7 +28,7 @@ spring:
     name: epmm-pm-certify
   main:
     banner-mode: "off"
-    lazy-initialization: false                 # v23 禮5 ??false in prod, true in dev
+    lazy-initialization: false                 # v23 §5 — false in prod, true in dev
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
@@ -37,48 +37,48 @@ spring:
     username: ${DB_USER}
     password: ${DB_PASS}
     driver-class-name: oracle.jdbc.OracleDriver
-    hikari:                                    # v23 禮9
+    hikari:                                    # v23 §9
       pool-name: epmm-hikari
       maximum-pool-size: 60
       minimum-idle: 10
       connection-timeout: 5000
       idle-timeout: 600000
       max-lifetime: 1800000
-      keepalive-time: 60000                    # v23 禮10 ??defends against Oracle idle reaper
+      keepalive-time: 60000                    # v23 §10 — defends against Oracle idle reaper
       validation-timeout: 3000
-      leak-detection-threshold: 30000          # v23 禮10 ??log warning on long-held conns
+      leak-detection-threshold: 30000          # v23 §10 — log warning on long-held conns
       connection-test-query: SELECT 1 FROM DUAL
       data-source-properties:
-        oracle.jdbc.implicitStatementCacheSize: 50    # v23 禮11.3
-        oracle.jdbc.defaultRowPrefetch: 100           # v23 禮11.2
+        oracle.jdbc.implicitStatementCacheSize: 50    # v23 §11.3
+        oracle.jdbc.defaultRowPrefetch: 100           # v23 §11.2
         oracle.net.CONNECT_TIMEOUT: 5000
         oracle.net.READ_TIMEOUT: 30000
         oracle.jdbc.J2EE13Compliant: "true"
 
   jpa:
-    open-in-view: false                        # always ??never let lazy-loading reach the controller
+    open-in-view: false                        # always — never let lazy-loading reach the controller
     hibernate:
       ddl-auto: validate                       # never auto-create / auto-update against TSMC Oracle
     properties:
       hibernate:
         dialect: org.hibernate.dialect.OracleDialect
-        generate_statistics: true              # v22 禮15 ??Hibernate metrics
+        generate_statistics: true              # v22 §15 — Hibernate metrics
         jdbc:
-          batch_size: 50                       # v23 禮11.1
+          batch_size: 50                       # v23 §11.1
           batch_versioned_data: true
-          fetch_size: 100                      # v23 禮11.2
+          fetch_size: 100                      # v23 §11.2
           time_zone: Asia/Taipei
-        order_inserts: true                    # v23 禮11.1
-        order_updates: true                    # v23 禮11.1
+        order_inserts: true                    # v23 §11.1
+        order_updates: true                    # v23 §11.1
         connection:
-          handling_mode: DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION    # v23 禮12
-          provider_disables_autocommit: true                                  # v23 禮12
-        format_sql: true                       # v16 ??pretty-print SQL log
-        use_sql_comments: true                 # v16 ??embed @Query origin
+          handling_mode: DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION    # v23 §12
+          provider_disables_autocommit: true                                  # v23 §12
+        format_sql: true                       # v16 — pretty-print SQL log
+        use_sql_comments: true                 # v16 — embed @Query origin
         type:
           preferred_instant_jdbc_type: TIMESTAMP
 
-  cache:                                       # v23 禮13 ??Caffeine
+  cache:                                       # v23 §13 — Caffeine
     type: caffeine
     cache-names:
       - catalog-by-sect
@@ -87,7 +87,7 @@ spring:
 
   mvc:
     async:
-      request-timeout: 30s                     # v23 禮16
+      request-timeout: 30s                     # v23 §16
 
   jackson:
     default-property-inclusion: non_null
@@ -96,7 +96,7 @@ spring:
       indent-output: false
     time-zone: Asia/Taipei
 
-# Actuator ??root-level (no context-path) per v8
+# Actuator — root-level (no context-path) per v8
 management:
   endpoints:
     web:
@@ -126,14 +126,14 @@ management:
         http.server.requests: true
         app.service.duration: true
         app.signoff.duration: true
-        app.catalog.query.duration: true       # v23 禮18
-        app.qualification.query.duration: true # v23 禮19
+        app.catalog.query.duration: true       # v23 §18
+        app.qualification.query.duration: true # v23 §19
       percentiles:
         http.server.requests: 0.5, 0.95, 0.99
         app.service.duration: 0.5, 0.95, 0.99
         app.signoff.duration: 0.5, 0.95, 0.99
 
-# Springdoc ??paths-to-match per v22 禮3 (correct double-asterisk, no quotes)
+# Springdoc — paths-to-match per v22 §3 (correct double-asterisk, no quotes)
 springdoc:
   api-docs:
     enabled: true
@@ -150,7 +150,7 @@ springdoc:
   default-produces-media-type: application/json
   paths-to-match: /rs/EpmmPmCertify/api/**
 
-# Resilience4j ??sign-off circuit breaker
+# Resilience4j — sign-off circuit breaker
 resilience4j:
   circuitbreaker:
     instances:

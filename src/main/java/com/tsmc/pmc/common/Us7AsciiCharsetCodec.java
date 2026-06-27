@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Two entry points:
- *   decode(byte[], charset)  ??v21 ??preferred, used when SQL returned RAW bytes
- *   decode(String, charset)  ??v19 ??fallback, used when bytes survived as ISO-8859-1
+ *   decode(byte[], charset)  — v21 — preferred, used when SQL returned RAW bytes
+ *   decode(String, charset)  — v19 — fallback, used when bytes survived as ISO-8859-1
  *
  * Both produce a String decoded from the named charset.
  */
@@ -32,7 +32,7 @@ public final class Us7AsciiCharsetCodec {
      * NOTE per v21: if the JDBC driver replaces non-ASCII bytes with 0x3F at
      * the session boundary (which it does on TSMC's Oracle), the bytes you'd
      * round-trip here are ALREADY '?'. v19 path can't recover that. Use v21
-     * UTL_RAW.CAST_TO_RAW in your SELECT ??the byte[] overload is the cure.
+     * UTL_RAW.CAST_TO_RAW in your SELECT — the byte[] overload is the cure.
      */
     public static String decode(String raw, String charsetName) {
         if (raw == null) return null;
