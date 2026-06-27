@@ -1,0 +1,197 @@
+server:
+  port: 8080
+  # NOTE: NO server.servlet.context-path — v8 moved the prefix into each
+  # @RequestMapping so actuator stays at root for K8s probes / Prometheus scrape.
+  tomcat:
+    threads:
+      max: 80                                  # v23 §7 — was default 200, sized to load
+      min-spare: 16
+    accept-count: 100
+    max-connections: 8192
+    connection-timeout: 10s
+    keep-alive-timeout: 60s
+    max-keep-alive-requests: 100
+  compression:                                 # v23 §14
+    enabled: true
+    mime-types:
+      - application/json
+      - application/xml
+      - text/html
+      - text/plain
+      - text/css
+      - application/javascript
+    min-response-size: 2KB
+  shutdown: graceful
+
+spring:
+  application:
+    name: epmm-pm-certify
+  main:
+    banner-mode: "off"
+    lazy-initialization: false                 # v23 §5 — false in prod, true in dev
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  datasource:
+    url: jdbc:oracle:thin:@//${DB_HOST:ora-host}:${DB_PORT:1521}/${DB_SERVICE:SVC}
+    username: ${DB_USER}
+    password: ${DB_PASS}
+    driver-class-name: oracle.jdbc.OracleDriver
+    hikari:                                    # v23 §9
+      pool-name: epmm-hikari
+      maximum-pool-size: 60
+      minimum-idle: 10
+      connection-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      keepalive-time: 60000                    # v23 §10 — defends against Oracle idle reaper
+      validation-timeout: 3000
+      leak-detection-threshold: 30000          # v23 §10 — log warning on long-held conns
+      connection-test-query: SELECT 1 FROM DUAL
+      data-source-properties:
+        oracle.jdbc.implicitStatementCacheSize: 50    # v23 §11.3
+        oracle.jdbc.defaultRowPrefetch: 100           # v23 §11.2
+        oracle.net.CONNECT_TIMEOUT: 5000
+        oracle.net.READ_TIMEOUT: 30000
+        oracle.jdbc.J2EE13Compliant: "true"
+
+  jpa:
+    open-in-view: false                        # always — never let lazy-loading reach the controller
+    hibernate:
+      ddl-auto: validate                       # never auto-create / auto-update against TSMC Oracle
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.OracleDialect
+        generate_statistics: true              # v22 §15 — Hibernate metrics
+        jdbc:
+          batch_size: 50                       # v23 §11.1
+          batch_versioned_data: true
+          fetch_size: 100                      # v23 §11.2
+          time_zone: Asia/Taipei
+        order_inserts: true                    # v23 §11.1
+        order_updates: true                    # v23 §11.1
+        connection:
+          handling_mode: DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION    # v23 §12
+          provider_disables_autocommit: true                                  # v23 §12
+        format_sql: true                       # v16 — pretty-print SQL log
+        use_sql_comments: true                 # v16 — embed @Query origin
+        type:
+          preferred_instant_jdbc_type: TIMESTAMP
+
+  cache:                                       # v23 §13 — Caffeine
+    type: caffeine
+    cache-names:
+      - catalog-by-sect
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=10m,recordStats
+
+  mvc:
+    async:
+      request-timeout: 30s                     # v23 §16
+
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+      indent-output: false
+    time-zone: Asia/Taipei
+
+# Actuator — root-level (no context-path) per v8
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info,prometheus,metrics,env,loggers,threaddump,heapdump
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+      group:
+        liveness:
+          include: livenessState,diskSpace
+        readiness:
+          include: readinessState,db
+    metrics:
+      enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      env: ${ENV:prod}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        app.service.duration: true
+        app.signoff.duration: true
+        app.catalog.query.duration: true       # v23 §18
+        app.qualification.query.duration: true # v23 §19
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+        app.service.duration: 0.5, 0.95, 0.99
+        app.signoff.duration: 0.5, 0.95, 0.99
+
+# Springdoc — paths-to-match per v22 §3 (correct double-asterisk, no quotes)
+springdoc:
+  api-docs:
+    enabled: true
+    path: /rs/EpmmPmCertify/v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /rs/EpmmPmCertify/swagger-ui.html
+    disable-swagger-default-url: true
+    operations-sorter: alpha
+    tags-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+  show-actuator: false
+  default-produces-media-type: application/json
+  paths-to-match: /rs/EpmmPmCertify/api/**
+
+# Resilience4j — sign-off circuit breaker
+resilience4j:
+  circuitbreaker:
+    instances:
+      signOff:
+        register-health-indicator: true
+        sliding-window-size: 50
+        sliding-window-type: COUNT_BASED
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 5s
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+  bulkhead:
+    instances:
+      signOff:
+        max-concurrent-calls: 20
+        max-wait-duration: 1s
+  timelimiter:
+    instances:
+      signOff:
+        timeout-duration: 8s
+        cancel-running-future: true
+
+# External services
+app:
+  signoff:
+    base-url: ${SIGNOFF_URL:https://signoff-svc:8443/api/v1}
+    connect-timeout: 3s
+    read-timeout: 8s
+  cors:
+    allowed-origins: ${CORS_ORIGINS:https://epmm-pm-certify.tsmc.com}
+
+logging:
+  level:
+    root: INFO
+    com.tsmc.pmc: INFO
+    org.hibernate.SQL: INFO                    # bump to DEBUG to see SQL (v16)
+    org.hibernate.orm.jdbc.bind: INFO          # bump to TRACE to see bound parameters (v16)
+    org.hibernate.stat: INFO
+    com.zaxxer.hikari: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-},%X{spanId:-}] [%thread] %logger{36} - %msg%n"

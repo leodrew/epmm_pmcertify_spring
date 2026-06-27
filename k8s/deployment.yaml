@@ -1,0 +1,138 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: epmm-pm-certify
+  namespace: epmm
+  labels:
+    app: epmm-pm-certify
+    app.kubernetes.io/name: epmm-pm-certify
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: epmm
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0           # zero-downtime — never drop below desired count
+  selector:
+    matchLabels:
+      app: epmm-pm-certify
+  template:
+    metadata:
+      labels:
+        app: epmm-pm-certify
+        app.kubernetes.io/name: epmm-pm-certify
+        version: v1
+      annotations:
+        # Prometheus scrape — Istio sidecar will not interfere with these
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+        # Force pod restart on ConfigMap change — checksum the config externally and patch this in CI
+        # checksum/config: "{{ sha256 of configmap.yaml }}"
+    spec:
+      terminationGracePeriodSeconds: 45     # > server.shutdown=graceful (30s) + buffer
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.tsmc.com/epmm/pm-certify:${IMAGE_TAG}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          # ---- Env from ConfigMap + Secret ----------------------------
+          envFrom:
+            - configMapRef:
+                name: epmm-pm-certify-config
+            - secretRef:
+                name: epmm-db-credentials       # must contain DB_USER + DB_PASS
+
+          # ---- v23 §4 — JVM flags via JAVA_TOOL_OPTIONS ---------------
+          # Container-aware memory + G1 + heap-dump on OOM + container CPU.
+          # Picked up by the JVM automatically — no entrypoint changes.
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: >-
+                -XX:MaxRAMPercentage=70.0
+                -XX:InitialRAMPercentage=50.0
+                -XX:MinRAMPercentage=50.0
+                -XX:+UseG1GC
+                -XX:MaxGCPauseMillis=200
+                -XX:+ParallelRefProcEnabled
+                -XX:+UseStringDeduplication
+                -XX:+HeapDumpOnOutOfMemoryError
+                -XX:HeapDumpPath=/tmp/heapdump.hprof
+                -XX:+ExitOnOutOfMemoryError
+                -XX:+AlwaysActAsServerClassMachine
+                -Djava.security.egd=file:/dev/./urandom
+                -Duser.timezone=Asia/Taipei
+                -Dfile.encoding=UTF-8
+
+          # ---- Resources (v23 §3 — sized for measured 384Mi steady state) ----
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "384Mi"
+            limits:
+              cpu: "1000m"          # — 1 vCPU so JVM detects "server-class" + spawns enough GC threads
+              memory: "512Mi"
+
+          # ---- Probes (root-level actuator per v8) --------------------
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30      # allow up to 150s for cold start
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+            successThreshold: 1
+
+          # ---- Lifecycle hook for graceful shutdown -------------------
+          # 5s pre-stop sleep gives Istio time to remove this pod from
+          # endpoint slices before the JVM starts shutting down listeners.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+
+          # ---- Volume mounts ------------------------------------------
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp           # writable for heap dump + Tomcat scratch
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory          # tmpfs so heap dumps don't survive pod restart
+            sizeLimit: 256Mi

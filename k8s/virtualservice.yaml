@@ -1,0 +1,45 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: epmm-pm-certify
+  namespace: epmm
+  labels:
+    app: epmm-pm-certify
+spec:
+  hosts:
+    - epmm-pm-certify.tsmc.com
+  gateways:
+    - epmm-gateway          # name of the existing shared Gateway in this namespace
+  http:
+    - name: epmm-pm-certify-routes
+      match:
+        - uri:
+            prefix: /rs/EpmmPmCertify/
+      route:
+        - destination:
+            host: epmm-pm-certify.epmm.svc.cluster.local
+            port:
+              number: 8080
+      timeout: 60s
+      retries:
+        attempts: 2
+        perTryTimeout: 25s
+        retryOn: gateway-error,connect-failure,refused-stream
+      corsPolicy:
+        allowOrigins:
+          - exact: https://epmm-pm-certify.tsmc.com
+        allowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        allowHeaders:
+          - authorization
+          - content-type
+          - x-request-id
+        exposeHeaders:
+          - etag
+          - x-request-id
+        maxAge: 24h
+        allowCredentials: true

@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: epmm-pm-certify
+  namespace: epmm
+  labels:
+    app: epmm-pm-certify
+    app.kubernetes.io/name: epmm-pm-certify
+    app.kubernetes.io/component: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: epmm-pm-certify
+  ports:
+    - name: http                 # name MUST be "http" so Istio applies HTTP-aware policy
+      port: 8080
+      targetPort: http
+      protocol: TCP
