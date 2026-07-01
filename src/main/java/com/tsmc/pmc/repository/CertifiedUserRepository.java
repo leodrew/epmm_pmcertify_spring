@@ -19,76 +19,132 @@ import java.util.List;
 public interface CertifiedUserRepository extends JpaRepository<ExamConfigEntity, ExamConfigId> {
 
     /**
-     * v18 — section-driven hierarchical certification view, flat output.
-     * v21 — emplChnsName wrapped in UTL_RAW.CAST_TO_RAW so JDBC delivers raw bytes
-     *        (bypasses NLS conversion). The receiving projection's getter returns byte[].
+     * Section-driven hierarchical certification view, flat output (the service groups by
+     * (gmp, function)). emplChnsName is wrapped in UTL_RAW.CAST_TO_RAW so JDBC delivers raw MS950
+     * bytes (the projection getter returns byte[]); the service decodes them.
      *
-     * Caller is responsible for grouping by (gmp, function) — done in the service.
+     * Performance form: the section's equipment to GMP-env to GMP-type map is materialized once
+     * (sect_eqp_gmp) and reused; correlated lookups are expressed as joins.
      *
-     * The CTEs:
-     *   gmp_type_names_cte — distinct GMP types of equipment in :sectId
-     *   sect_ids_cte       — every section that contains equipment of any of those GMP types
-     *   user_cte           — every user assigned to any equipment in any of those sections
-     *   form_cte           — every (gmp,function,formNo) configured as ACTIVE in EPMM_PM_CERTIFY_EXAM_CFG
-     *                        (filtered by optional :gmpTypeName / :prdctyFunction)
-     *   certified_cte      — every (acct, gmp, function, formNo) with a passing exam result + sign-off
+     * CTEs:
+     *   sect_eqp_gmp         - the section's equipment with GMP env/type (materialized)
+     *   Target_GMP_Types     - distinct GMP types of equipment in :sectId
+     *   related_sects        - every section holding equipment of any of those GMP types
+     *   all_users            - users in those sections (joined by PART_USER.SECT_NAME)
+     *   CTE_GMP_FORMS        - (gmp, formNo) reachable from the section's equipment (active PM items)
+     *   CTE_PRDCTY_FUNCTIONS - production functions from EPMM_TM_TOOL_INFO for those equipment
+     *   required_forms         - configured ACTIVE exam forms for those (gmp, function, formNo)
+     *   required_gmp_functions - distinct (gmp, function) pairs that have any required form
+     *   user_passed_forms      - per (user, gmp, function) the required forms actually passed + signed off
+     *   user_incomplete        - (user, gmp, function) missing at least one required form (anti-join)
      *
-     * The final SELECT joins users ? forms cartesian, LEFT JOINs certified, builds isCertified.
+     * isCertified = the user has a passing, signed-off result for EVERY required form of that
+     * (gmp, function) -- set containment expressed as an anti-join (absence from user_incomplete),
+     * not a passed-count compare. Emitted as 1/0 and mapped to the projection's Boolean. One row per
+     * (user, gmp, function) (no per-form duplicates).
+     *
+     * Real TSMC table/column names are not verifiable against repo DDL; the
+     * EPMM_PM_CERTIFY_CERTIFIED_USER override branch in the reference SQL was intentionally dropped.
+     * Reference: CertifiedUserRepository_qualification_all_perf.sql at repo root.
      */
     @Query(nativeQuery = true, value = """
-            WITH gmp_type_names_cte AS (
-                SELECT DISTINCT eqp.gmp_type_name AS gmp_type_name
-                  FROM epmm_equipment eqp
-                 WHERE eqp.sect_id = :sectId
+            WITH sect_eqp_gmp AS (
+                SELECT /*+ MATERIALIZE */ DISTINCT
+                       p.SECT_ID, p.EQP_ID, p.FAB_GROUP, e.GMP_ENV_ID, e.GMP_TYPE_NAME
+                  FROM PART_EQP p
+                  INNER JOIN EPMS_FAB_CIM_MAP         cim ON p.FAB_GROUP     = cim.FAB_GROUP
+                  INNER JOIN EPMS_FAB_CIM_GMP_ENV_MAP m   ON cim.FAB_CIM_ENV = m.FAB_CIM_ENV
+                  INNER JOIN EPMS_PMS_GMP_EQP         e   ON m.GMP_ENV_ID    = e.GMP_ENV_ID
+                                                        AND p.EQP_ID         = e.EQP_ID
+                 WHERE p.SECT_ID = :sectId
             ),
-            sect_ids_cte AS (
-                SELECT DISTINCT eqp.sect_id AS sect_id
-                  FROM epmm_equipment eqp
-                  JOIN gmp_type_names_cte gtc
-                    ON gtc.gmp_type_name = eqp.gmp_type_name
+            Target_GMP_Types AS (
+                SELECT DISTINCT GMP_TYPE_NAME FROM sect_eqp_gmp
             ),
-            user_cte AS (
-                SELECT DISTINCT
-                       u.empl_id         AS empl_id,
-                       u.tsmc_acct_name  AS tsmc_acct_name,
-                       u.empl_chns_name  AS empl_chns_name
-                  FROM part.part_user u
-                  JOIN epmm_user_section us ON us.tsmc_acct_name = u.tsmc_acct_name
-                  JOIN sect_ids_cte sic     ON sic.sect_id = us.sect_id
+            related_sects AS (
+                SELECT DISTINCT s.SECT_ID, s.SECT_NAME
+                  FROM PART_EQP p
+                  INNER JOIN EPMS_FAB_CIM_MAP         cim ON p.FAB_GROUP     = cim.FAB_GROUP
+                  INNER JOIN EPMS_FAB_CIM_GMP_ENV_MAP m   ON cim.FAB_CIM_ENV = m.FAB_CIM_ENV
+                  INNER JOIN EPMS_PMS_GMP_EQP         e   ON m.GMP_ENV_ID    = e.GMP_ENV_ID
+                                                        AND p.EQP_ID         = e.EQP_ID
+                  INNER JOIN Target_GMP_Types         tgt ON e.GMP_TYPE_NAME = tgt.GMP_TYPE_NAME
+                  INNER JOIN PART_SECT                s   ON p.SECT_ID       = s.SECT_ID
             ),
-            form_cte AS (
-                SELECT cfg.gmp_type_name,
-                       cfg.prdcty_function,
-                       cfg.form_no
-                  FROM epmm_pm_certify_exam_cfg cfg
-                 WHERE cfg.status = 'ACTIVE'
-                   AND cfg.gmp_type_name IN (SELECT gmp_type_name FROM gmp_type_names_cte)
-                   AND (:gmpTypeName    IS NULL OR cfg.gmp_type_name    = :gmpTypeName)
-                   AND (:prdctyFunction IS NULL OR cfg.prdcty_function  = :prdctyFunction)
+            all_users AS (
+                SELECT /*+ MATERIALIZE */ DISTINCT
+                       u.TSMC_ACCT_NAME, u.EMPL_ID, u.EMPL_CHNS_NAME, u.SECT_NAME
+                  FROM PART_USER u
+                  INNER JOIN related_sects rs ON rs.SECT_NAME = u.SECT_NAME
             ),
-            certified_cte AS (
-                SELECT DISTINCT
-                       r.tsmc_acct_name,
-                       r.gmp_type_name,
-                       r.prdcty_function,
-                       r.form_no
-                  FROM epmm_pm_certify_exam_result r
-                 WHERE r.score >= 80
-                   AND r.sign_off_status = 'SIGNED'
+            CTE_GMP_FORMS AS (
+                SELECT DISTINCT seg.GMP_TYPE_NAME, f.FORM_NO
+                  FROM sect_eqp_gmp seg
+                  INNER JOIN EPMM_PMITEM_CFG_GMP c ON c.GMP_TYPE_NAME = seg.GMP_TYPE_NAME
+                  INNER JOIN EPMM_PMITEM_TO_FORM f ON f.PM_ITEM_SEQ   = c.PM_ITEM_SEQ
+                  INNER JOIN EPMM_PM_ITEM        t ON t.PM_ITEM_SEQ   = f.PM_ITEM_SEQ
+                 WHERE t.STATUS_ID IN ('IT05','IT06')
+                   AND (:gmpTypeName IS NULL OR seg.GMP_TYPE_NAME = :gmpTypeName)
+            ),
+            CTE_PRDCTY_FUNCTIONS AS (
+                SELECT DISTINCT fo.PRDCTY_FUNCTION
+                  FROM sect_eqp_gmp seg
+                  INNER JOIN PART_SECT         s  ON s.SECT_ID       = seg.SECT_ID
+                  INNER JOIN EPMM_TM_TOOL_INFO fo ON fo.PAIR_TOOL_ID = seg.EQP_ID
+                                                 AND fo.EE_DEPT_NAME  = s.DEPT_SHORT_NAME
+                 WHERE fo.PRDCTY_FUNCTION IS NOT NULL
+                   AND (:gmpTypeName    IS NULL OR seg.GMP_TYPE_NAME  = :gmpTypeName)
+                   AND (:prdctyFunction IS NULL OR fo.PRDCTY_FUNCTION = :prdctyFunction)
+            ),
+            required_forms AS (
+                SELECT DISTINCT g.GMP_TYPE_NAME, pf.PRDCTY_FUNCTION, g.FORM_NO
+                  FROM CTE_GMP_FORMS g
+                  CROSS JOIN CTE_PRDCTY_FUNCTIONS pf
+                  INNER JOIN EPMM_PM_CERTIFY_EXAM_CFG ec
+                         ON ec.GMP_TYPE_NAME   = g.GMP_TYPE_NAME
+                        AND ec.PRDCTY_FUNCTION = pf.PRDCTY_FUNCTION
+                        AND ec.FORM_NO         = g.FORM_NO
+                 WHERE ec.IS_EXAM_FORM = 'Y'
+                   AND ec.STATUS       = 'ACTIVE'
+            ),
+            required_gmp_functions AS (
+                SELECT DISTINCT GMP_TYPE_NAME, PRDCTY_FUNCTION FROM required_forms
+            ),
+            user_passed_forms AS (
+                SELECT DISTINCT res.GMP_TYPE_NAME, res.PRDCTY_FUNCTION, res.TSMC_ACCT_NAME, res.FORM_NO
+                  FROM EPMM_PM_CERTIFY_EXAM_RESULT res
+                  INNER JOIN required_forms rf
+                         ON rf.GMP_TYPE_NAME   = res.GMP_TYPE_NAME
+                        AND rf.PRDCTY_FUNCTION = res.PRDCTY_FUNCTION
+                        AND rf.FORM_NO         = res.FORM_NO
+                  INNER JOIN all_users au ON au.TSMC_ACCT_NAME = res.TSMC_ACCT_NAME
+                 WHERE res.SCORE >= 80 AND res.SIGN_OFF_STATUS = 'SIGNED'
+            ),
+            user_incomplete AS (
+                SELECT DISTINCT au.TSMC_ACCT_NAME, rf.GMP_TYPE_NAME, rf.PRDCTY_FUNCTION
+                  FROM all_users au
+                  CROSS JOIN required_forms rf
+                  LEFT JOIN user_passed_forms upf
+                         ON upf.TSMC_ACCT_NAME  = au.TSMC_ACCT_NAME
+                        AND upf.GMP_TYPE_NAME   = rf.GMP_TYPE_NAME
+                        AND upf.PRDCTY_FUNCTION = rf.PRDCTY_FUNCTION
+                        AND upf.FORM_NO         = rf.FORM_NO
+                 WHERE upf.TSMC_ACCT_NAME IS NULL
             )
-            SELECT  fc.gmp_type_name                                        AS gmpTypeName,
-                    fc.prdcty_function                                      AS prdctyFunction,
-                    uc.empl_id                                              AS emplId,
-                    uc.tsmc_acct_name                                       AS tsmcAcctName,
-                    UTL_RAW.CAST_TO_RAW(uc.empl_chns_name)                  AS emplChnsName,
-                    CASE WHEN cc.tsmc_acct_name IS NULL THEN 0 ELSE 1 END   AS isCertified
-              FROM  user_cte uc
-              CROSS JOIN form_cte fc
-              LEFT JOIN certified_cte cc
-                ON  cc.tsmc_acct_name   = uc.tsmc_acct_name
-               AND  cc.gmp_type_name    = fc.gmp_type_name
-               AND  cc.prdcty_function  = fc.prdcty_function
-             ORDER BY fc.gmp_type_name, fc.prdcty_function, uc.tsmc_acct_name
+            SELECT gf.GMP_TYPE_NAME                       AS gmpTypeName,
+                   gf.PRDCTY_FUNCTION                     AS prdctyFunction,
+                   u.EMPL_ID                              AS emplId,
+                   u.TSMC_ACCT_NAME                       AS tsmcAcctName,
+                   UTL_RAW.CAST_TO_RAW(u.EMPL_CHNS_NAME)  AS emplChnsName,
+                   CASE WHEN ui.TSMC_ACCT_NAME IS NULL
+                        THEN 1 ELSE 0 END                 AS isCertified
+              FROM all_users u
+              CROSS JOIN required_gmp_functions gf
+              LEFT JOIN user_incomplete ui
+                     ON ui.GMP_TYPE_NAME   = gf.GMP_TYPE_NAME
+                    AND ui.PRDCTY_FUNCTION = gf.PRDCTY_FUNCTION
+                    AND ui.TSMC_ACCT_NAME  = u.TSMC_ACCT_NAME
+             ORDER BY gmpTypeName, prdctyFunction, tsmcAcctName
             """)
     @org.springframework.data.jpa.repository.QueryHints(
             @jakarta.persistence.QueryHint(name = QueryHints.FETCH_SIZE, value = "500"))
