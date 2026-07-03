@@ -1,6 +1,7 @@
 package com.tsmc.pmc.service;
 
 import com.tsmc.pmc.common.RecordCharsetDecoder;
+import com.tsmc.pmc.config.ExamProperties;
 import com.tsmc.pmc.dto.user.CertifiedUserRow;
 import com.tsmc.pmc.dto.user.GroupCertification;
 import com.tsmc.pmc.dto.user.GroupUserCertificationView;
@@ -27,15 +28,18 @@ public class CertifiedUserService {
     private final RecordCharsetDecoder decoder;
     private final QualificationMetrics qualMetrics;
     private final JdbcMetrics jdbcMetrics;
+    private final ExamProperties examProperties;
 
     public CertifiedUserService(CertifiedUserRepository repo,
                                 RecordCharsetDecoder decoder,
                                 QualificationMetrics qualMetrics,
-                                JdbcMetrics jdbcMetrics) {
+                                JdbcMetrics jdbcMetrics,
+                                ExamProperties examProperties) {
         this.repo = repo;
         this.decoder = decoder;
         this.qualMetrics = qualMetrics;
         this.jdbcMetrics = jdbcMetrics;
+        this.examProperties = examProperties;
     }
 
     /**
@@ -52,7 +56,7 @@ public class CertifiedUserService {
         try {
             // 1. fetch flat — one row per (gmp, function, user) triple
             List<GroupUserCertificationView> rows = repo.findGroupCertificationsForSection(
-                    sectId, gmpTypeName, prdctyFunction);
+                    sectId, gmpTypeName, prdctyFunction, examProperties.passingScore());
 
             jdbcMetrics.recordFetch(rows.size(), FETCH_SIZE);
             qualMetrics.rowsReturned().increment(rows.size());

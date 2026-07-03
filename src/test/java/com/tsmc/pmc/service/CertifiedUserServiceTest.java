@@ -1,6 +1,7 @@
 package com.tsmc.pmc.service;
 
 import com.tsmc.pmc.common.RecordCharsetDecoder;
+import com.tsmc.pmc.config.ExamProperties;
 import com.tsmc.pmc.dto.user.GroupCertification;
 import com.tsmc.pmc.dto.user.GroupUserCertificationView;
 import com.tsmc.pmc.exception.BusinessException;
@@ -21,6 +22,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,7 +35,8 @@ class CertifiedUserServiceTest {
         return new CertifiedUserService(repo,
                 new RecordCharsetDecoder(),
                 new QualificationMetrics(registry),
-                new JdbcMetrics(registry));
+                new JdbcMetrics(registry),
+                new ExamProperties(80));
     }
 
     /** Simple stub of the native-query interface projection. */
@@ -52,7 +55,7 @@ class CertifiedUserServiceTest {
 
     @Test
     void groupsRowsByGmpAndFunction_andDecodesMs950Name() {
-        when(repo.findGroupCertificationsForSection(any(), any(), any()))
+        when(repo.findGroupCertificationsForSection(any(), any(), any(), anyInt()))
                 .thenReturn(List.of(
                         view("GMP01", "F-LITHO-01", "T1", "ALICE", "王小明", true),
                         view("GMP01", "F-LITHO-01", "T2", "BOB", "李大同", false),
@@ -71,7 +74,7 @@ class CertifiedUserServiceTest {
 
     @Test
     void infrastructureFailure_propagatesAsDataAccessException_not422Business() {
-        when(repo.findGroupCertificationsForSection(any(), any(), any()))
+        when(repo.findGroupCertificationsForSection(any(), any(), any(), anyInt()))
                 .thenThrow(new DataRetrievalFailureException("ORA-00942"));
 
         assertThatThrownBy(() -> service().findGroupCertificationsForSection("S1", null, null))

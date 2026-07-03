@@ -1,5 +1,6 @@
 package com.tsmc.pmc.service;
 
+import com.tsmc.pmc.config.ExamProperties;
 import com.tsmc.pmc.dto.exam.ExamResultCreateRequest;
 import com.tsmc.pmc.entity.ExamResultEntity;
 import com.tsmc.pmc.repository.ExamResultRepository;
@@ -19,12 +20,12 @@ import java.time.Instant;
 @Service
 public class ExamResultWriter {
 
-    private static final int PASSING_SCORE = 80;
-
     private final ExamResultRepository repo;
+    private final ExamProperties examProperties;
 
-    public ExamResultWriter(ExamResultRepository repo) {
+    public ExamResultWriter(ExamResultRepository repo, ExamProperties examProperties) {
         this.repo = repo;
+        this.examProperties = examProperties;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -36,7 +37,7 @@ public class ExamResultWriter {
         e.setFormNo(req.formNo());
         e.setScore(req.score());
         e.setExamTime(req.examTime() != null ? req.examTime() : Instant.now());
-        e.setSignOffStatus(req.score() >= PASSING_SCORE ? "PENDING" : "NOT_REQUIRED");
+        e.setSignOffStatus(req.score() >= examProperties.passingScore() ? "PENDING" : "NOT_REQUIRED");
         e.setUpdateUser(req.updateUser());
         e.setUpdateTime(Instant.now());
         return repo.save(e);

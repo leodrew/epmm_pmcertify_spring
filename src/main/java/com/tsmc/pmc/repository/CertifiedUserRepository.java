@@ -118,7 +118,7 @@ public interface CertifiedUserRepository extends JpaRepository<ExamConfigEntity,
                         AND rf.PRDCTY_FUNCTION = res.PRDCTY_FUNCTION
                         AND rf.FORM_NO         = res.FORM_NO
                   INNER JOIN all_users au ON au.TSMC_ACCT_NAME = res.TSMC_ACCT_NAME
-                 WHERE res.SCORE >= 80 AND res.SIGN_OFF_STATUS = 'SIGNED'
+                 WHERE res.SCORE >= :passingScore AND res.SIGN_OFF_STATUS = 'SIGNED'
             ),
             user_incomplete AS (
                 SELECT DISTINCT au.TSMC_ACCT_NAME, rf.GMP_TYPE_NAME, rf.PRDCTY_FUNCTION
@@ -151,5 +151,6 @@ public interface CertifiedUserRepository extends JpaRepository<ExamConfigEntity,
     List<GroupUserCertificationView> findGroupCertificationsForSection(
             @Param("sectId") String sectId,
             @Param("gmpTypeName") String gmpTypeName,
-            @Param("prdctyFunction") String prdctyFunction);
+            @Param("prdctyFunction") String prdctyFunction,
+            @Param("passingScore") int passingScore);
 }
