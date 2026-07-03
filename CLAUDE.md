@@ -34,9 +34,9 @@ Oracle (no DDL in repo); the `.sql` headers and repo javadocs carry `❓CONFIRM`
 # Run locally (needs DB_USER / DB_PASS env vars; DB_HOST/DB_PORT/DB_SERVICE optional)
 ./mvnw spring-boot:run
 
-# Tests — none ship in the skeleton (only spring-boot-starter-test is on the classpath).
+# Tests — no-Docker suite (H2 test profile): context-load, web slices, JPQL @DataJpaTest, service units.
 ./mvnw test                              # whole suite
-./mvnw test -Dtest=ClassName#methodName  # a single test once tests exist
+./mvnw test -Dtest=ClassName#methodName  # a single test
 
 # Container
 docker build -t epmm-pm-certify:local .
@@ -54,18 +54,25 @@ are used for DTOs and request bodies; JPA entities never leave the service layer
 **Unified response envelope.** Every endpoint returns `ApiResponse<T>` = `{ success, result, err }`
 (`common/ApiResponse.java`). `GlobalExceptionHandler` maps every exception into the same envelope, and
 business error messages follow a strict convention: `"<ClassName>.<methodName>.failed.: <reason>"`.
+500 bodies are sanitized — generic message + `(ref: <traceId>)`; details are only in server logs. 422
+is reserved for `BusinessException`.
 
 **URL / context-path convention (easy to break).** The prefix `/rs/EpmmPmCertify/api/v1/...` is baked
 into each controller's `@RequestMapping` — there is deliberately **no `server.servlet.context-path`**,
 so `/actuator/**` (K8s probes, Prometheus scrape) stays at root. Springdoc is scoped with
 `paths-to-match: /rs/EpmmPmCertify/api/**`. Changing any of these in isolation breaks Swagger, probes,
-or scraping (see the rollback table in section 64).
+or scraping (see the rollback table in section 64). Actuator exposure is trimmed to
+`health,info,prometheus,metrics` only.
 
 **Three domains** (plus an `info` introspection endpoint):
 - **exam-configs** — configured `(gmp, function, formNo)` forms. Identity is a **composite key**
   `(gmp_type_name, prdcty_function, form_no)`. The list endpoint is dual-mode: `?sectId=` →
   flat catalog with a boolean `configured`; `?gmpTypeName=&prdctyFunction=` → paged, configured-only.
-- **exam-results** — per-user scores; submitting a passing score (≥ 80) triggers external sign-off.
+  The unpaginated `?sectId=` list is capped by `app.catalog.max-rows` — exceeding it fails fast with
+  a 422 rather than returning an unbounded result.
+- **exam-results** — per-user scores; submitting a passing score triggers external sign-off. The
+  passing threshold has a single source, `app.exam.passing-score` (default 80), which is also bound
+  into the qualification-all native query as `:passingScore`.
 - **certified-users** — the `qualification-all` hierarchical view: one block per `(gmp, function)`
   with a nested user list, built from a section-driven multi-CTE native query.
 
@@ -75,9 +82,10 @@ or scraping (see the rollback table in section 64).
   `metrics/` (`CatalogMetrics`, `QualificationMetrics`, `JdbcMetrics`, `ReconcileLagMetrics`,
   `ExamMetrics`, `ServiceMetrics`). Histogram buckets/SLOs are configured in `HistogramBucketsConfig`
   and `application.yaml`.
-- **Caching:** Caffeine cache `catalog-by-sect` (10 min TTL, 500 entries). Catalog reads are
-  `@Cacheable`; **every mutation carries `@CacheEvict(allEntries = true)`** — keep that invariant when
-  adding write paths.
+- **Caching:** Caffeine cache `catalog-by-sect` (10 min TTL, 500 entries), configured **only** in
+  `application.yaml` (`spring.cache.caffeine.spec`) — there is no `CacheConfig` bean; the cache-name
+  constant lives on `ExamConfigService` (`CATALOG_BY_SECT`). Catalog reads are `@Cacheable`; **every
+  mutation carries `@CacheEvict(allEntries = true)`** — keep that invariant when adding write paths.
 - **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead + time limiter,
   all under the instance name `signOff` (configured in `application.yaml`).
 - **Transactions:** services are `@Transactional(readOnly = true)` by default (class-level on
@@ -87,7 +95,9 @@ or scraping (see the rollback table in section 64).
   writer is a separate bean on purpose — a self-invoked `@Transactional` method is ignored by the
   Spring proxy, so the propagation only applies when the call crosses a bean boundary. Sign-off is
   attempted **outside** any DB transaction; a failed sign-off does **not** roll back the save — the
-  row is left `PENDING` for the hourly `@Scheduled` `ReconcileService` cron to retry.
+  row is left `PENDING` for the hourly `@Scheduled` `ReconcileService` cron to retry. Hikari runs
+  `auto-commit: false`, paired with `hibernate.connection.provider_disables_autocommit: true` — keep
+  these two in lockstep.
 
 **The MS950 / US7ASCII charset quirk (non-obvious, has a checklist item).** The Oracle column
 `part.part_user.empl_chns_name` is declared `US7ASCII` but actually stores **MS950 (Big5)** bytes for
@@ -95,7 +105,9 @@ Chinese names. To bypass NLS conversion, the native query in `CertifiedUserRepos
 `UTL_RAW.CAST_TO_RAW(...)` so JDBC returns raw `byte[]`; the projection getter returns `byte[]`; and
 `CertifiedUserService` decodes it with the `MS950` charset. The reusable machinery is `@CharsetDecode`,
 `RecordCharsetDecoder`, and `Us7AsciiCharsetCodec` in `common/`. Symptom of a broken path: `?` or
-`????` instead of real names.
+`????` instead of real names. NULL `EMPL_CHNS_NAME` values are normalized to `""` by
+`CertifiedUserRow`'s compact constructor — the response contract guarantees the field is always
+present.
 
 **Two heavy native queries** carry per-query `@QueryHints` `fetch_size=500` and are wired to the **real
 TSMC tables** (`PART_EQP`, `EPMS_*`, `EPMM_PMITEM_*`, `EPMM_TM_TOOL_INFO`, `PART_USER`,
