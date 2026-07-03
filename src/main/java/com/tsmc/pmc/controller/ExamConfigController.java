@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -155,9 +156,9 @@ public class ExamConfigController {
     @Operation(summary = "Get a single config by composite key")
     @GetMapping("/{gmp}/{func}/{formNo}")
     public ApiResponse<ExamConfigDto> get(
-            @Parameter(example = "GMP01") @PathVariable String gmp,
-            @Parameter(example = "F-LITHO-01") @PathVariable String func,
-            @Parameter(example = "FORM-A1") @PathVariable String formNo) {
+            @Parameter(example = "GMP01") @PathVariable @NotBlank String gmp,
+            @Parameter(example = "F-LITHO-01") @PathVariable @NotBlank String func,
+            @Parameter(example = "FORM-A1") @PathVariable @NotBlank String formNo) {
         return ApiResponse.ok(service.get(gmp, func, formNo));
     }
 }

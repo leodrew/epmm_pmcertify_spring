@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -48,7 +49,7 @@ public class CertifiedUserController {
     @GetMapping("/qualification-all")
     public ApiResponse<List<GroupCertification>> qualificationAll(
             @Parameter(description = "Section ID — required.", example = "00241301", required = true)
-            @RequestParam String sectId,
+            @RequestParam @NotBlank String sectId,
 
             @Parameter(description = "Optional filter — only this GMP type.", example = "GMP01")
             @RequestParam(required = false) String gmpTypeName,
@@ -56,10 +57,6 @@ public class CertifiedUserController {
             @Parameter(description = "Optional filter — only this function.", example = "F-LITHO-01")
             @RequestParam(required = false) String prdctyFunction) {
 
-        if (sectId == null || sectId.isBlank()) {
-            throw new IllegalArgumentException(
-                    "CertifiedUserController.qualificationAll.failed.: sectId is required");
-        }
         return ApiResponse.ok(
                 service.findGroupCertificationsForSection(sectId, gmpTypeName, prdctyFunction));
     }

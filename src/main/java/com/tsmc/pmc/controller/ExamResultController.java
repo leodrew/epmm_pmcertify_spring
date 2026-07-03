@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -48,7 +49,7 @@ public class ExamResultController {
 
     @Operation(summary = "Get one exam result by id")
     @GetMapping("/{id}")
-    public ApiResponse<ExamResultDto> get(@PathVariable Long id) {
+    public ApiResponse<ExamResultDto> get(@PathVariable @Positive Long id) {
         return ApiResponse.ok(service.get(id));
     }
 
