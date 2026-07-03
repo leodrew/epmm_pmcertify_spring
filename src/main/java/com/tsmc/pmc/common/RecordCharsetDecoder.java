@@ -76,7 +76,9 @@ public class RecordCharsetDecoder {
 
         private Object readAndMaybeDecode(Object view, ParamSpec p) {
             try {
-                Object raw = view.getClass().getMethod(p.viewAccessor()).invoke(view);
+                var method = view.getClass().getMethod(p.viewAccessor());
+                method.setAccessible(true);
+                Object raw = method.invoke(view);
                 if (p.charsetName() == null) return raw;
                 if (raw == null) return null;
                 if (raw instanceof byte[] bytes) {

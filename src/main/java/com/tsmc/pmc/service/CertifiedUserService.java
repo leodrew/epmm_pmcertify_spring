@@ -5,7 +5,6 @@ import com.tsmc.pmc.config.ExamProperties;
 import com.tsmc.pmc.dto.user.CertifiedUserRow;
 import com.tsmc.pmc.dto.user.GroupCertification;
 import com.tsmc.pmc.dto.user.GroupUserCertificationView;
-import com.tsmc.pmc.exception.BusinessException;
 import com.tsmc.pmc.metrics.JdbcMetrics;
 import com.tsmc.pmc.metrics.QualificationMetrics;
 import com.tsmc.pmc.metrics.Tracked;
@@ -61,19 +60,13 @@ public class CertifiedUserService {
             jdbcMetrics.recordFetch(rows.size(), FETCH_SIZE);
             qualMetrics.rowsReturned().increment(rows.size());
 
-            // 2. decode bytes -> Strings via the v20/v21 reflective decoder
-            //    The view returns emplChnsName as byte[]; the row record's component
-            //    is annotated @CharsetDecode("MS950") so the decoder knows the codec.
-            //    Other view fields (emplId, tsmcAcctName, isCertified) are passed through.
+            // 2. decode bytes -> Strings via the reflective decoder:
+            //    CertifiedUserRow.emplChnsName is annotated @CharsetDecode("MS950");
+            //    all four components resolve from same-named view accessors.
             List<DecodedRow> decoded = rows.stream().map(v -> new DecodedRow(
                     v.getGmpTypeName(),
                     v.getPrdctyFunction(),
-                    new CertifiedUserRow(
-                            v.getEmplId(),
-                            v.getTsmcAcctName(),
-                            // The decoder reads byte[] from the view, decodes to String:
-                            decodeChnsName(v.getEmplChnsName()),
-                            v.getIsCertified()))).toList();
+                    decoder.transform(v, CertifiedUserRow.class))).toList();
 
             // 3. group by (gmpTypeName, prdctyFunction) preserving SQL order
             Map<GroupKey, List<CertifiedUserRow>> grouped = new LinkedHashMap<>();
@@ -94,16 +87,6 @@ public class CertifiedUserService {
         } finally {
             sample.stop(qualMetrics.queryTimer(outcome));
         }
-    }
-
-    /**
-     * Direct decode for the single field. Equivalent to the reflective decoder for one component;
-     * shown explicitly here so the call site is readable. To switch to the fully-reflective path,
-     * call decoder.transform(view, CertifiedUserRow.class, ...) instead.
-     */
-    private String decodeChnsName(byte[] raw) {
-        if (raw == null || raw.length == 0) return "";
-        return new String(raw, java.nio.charset.Charset.forName("MS950"));
     }
 
     // ---------- Helpers ----------
