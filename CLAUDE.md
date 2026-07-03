@@ -17,6 +17,13 @@ sign-off writes moved into `ExamResultWriter` so `REQUIRES_NEW` actually applies
 the invalid `import ... as` aliasing replaced; `sect_id` removed from metric tags;
 the dead `ApiResponseAdvice` deleted.
 
+The two read-heavy native queries (catalog, qualification-all) have since been **wired to the real
+TSMC tables**, replacing the skeleton placeholder CTEs. Three root-level `*.sql` files hold these:
+`examConfigCataLog.sql` and `CertifiedUserRepository_qualification_all_perf.sql` mirror what is wired
+into their repositories; `examResultCatalog.sql` is a **net-new, not-yet-wired** per-examinee catalog
+(held pending schema confirmation — see its header). Table/column names are unverified against TSMC
+Oracle (no DDL in repo); the `.sql` headers and repo javadocs carry `❓CONFIRM` flags.
+
 ## Commands (apply to the extracted project)
 
 ```bash
@@ -90,10 +97,15 @@ Chinese names. To bypass NLS conversion, the native query in `CertifiedUserRepos
 `RecordCharsetDecoder`, and `Us7AsciiCharsetCodec` in `common/`. Symptom of a broken path: `?` or
 `????` instead of real names.
 
-**Two heavy native queries** carry per-query `@QueryHints` `fetch_size=500`: the catalog query
-(`ExamConfigRepository`, flat list + `configured` from a Y/N flag) and the qualification-all query
-(`CertifiedUserRepository`, CTE chain: section → its GMP types → all sections with those types → their
-users, CROSS JOINed with configured forms, LEFT JOINed to passing+signed results for `isCertified`).
+**Two heavy native queries** carry per-query `@QueryHints` `fetch_size=500` and are wired to the **real
+TSMC tables** (`PART_EQP`, `EPMS_*`, `EPMM_PMITEM_*`, `EPMM_TM_TOOL_INFO`, `PART_USER`,
+`EPMM_PM_CERTIFY_EXAM_RESULT`): the catalog query (`ExamConfigRepository.findCatalogBySect`, flat list +
+`configured` from a Y/N flag) materializes the section's equipment→GMP-type map once and reuses it; the
+qualification-all query (`CertifiedUserRepository`) does the same, derives related sections + users, and
+computes `isCertified` as *passed all required forms* per `(gmp, function)` (emitted `1/0` → `Boolean`,
+one row per user/gmp/function). Names are **unverified against TSMC Oracle** (no DDL in repo): watch
+`EPMS_PMS_GMP_EQP.EQP_ID`, `EPMM_TM_TOOL_INFO`, `IS_EXAM_FORM = 'Y'` vs `1`, and `PART_USER` is referenced
+**unqualified** (vs `part.part_user` above — reconcile on `ORA-00942`).
 `spring.jpa.hibernate.ddl-auto: validate` — schema is never auto-created/updated against TSMC Oracle.
 
 ## Deployment

@@ -58,36 +58,56 @@ public interface ExamConfigRepository extends JpaRepository<ExamConfigEntity, Ex
                    @Param("now") Instant now);
 
     /**
-     * v15: catalog as flat list.
-     * The catalog source is a representative CTE — replace `catalog_src` with your
-     * real upstream view (e.g. equipment-derived (GMP, FUNCTION, FORM_NO) tuples).
+     * Flat catalog for the {@code ?sectId=} list mode: every (GMP, function, form) tuple derived
+     * from the section's equipment, each tagged with configuredFlag ('Y'/'N') from
+     * EPMM_PM_CERTIFY_EXAM_CFG. Maps to {@link AvailableExamFormView} by column alias; the service
+     * turns configuredFlag into the boolean 'configured'.
      *
-     * v23 §11.2: explicit fetch_size override = 500 for this large-result query.
+     * The section's equipment to GMP-env to GMP-type chain is materialized once (sect_eqp_gmp) and
+     * reused by both derivation CTEs. fetch_size override = 500 for this large result (see below).
+     *
+     * Real TSMC table/column names (PART_EQP, EPMS_*, EPMM_PMITEM_*, EPMM_TM_TOOL_INFO,
+     * EPMS_PMS_GMP_EQP.EQP_ID) are not verifiable against repo DDL; confirm on first run.
+     * Reference: examConfigCataLog.sql at repo root.
      */
     @Query(nativeQuery = true, value = """
-            WITH catalog_src AS (
-                SELECT DISTINCT
-                       eqp.gmp_type_name    AS gmp_type_name,
-                       eqp.prdcty_function  AS prdcty_function,
-                       form.form_no         AS form_no
-                  FROM epmm_equipment       eqp
-                  JOIN epmm_pm_form         form
-                    ON form.gmp_type_name   = eqp.gmp_type_name
-                   AND form.prdcty_function = eqp.prdcty_function
-                 WHERE eqp.sect_id = :sectId
+            WITH sect_eqp_gmp AS (
+                SELECT /*+ MATERIALIZE */ DISTINCT
+                       p.SECT_ID, p.EQP_ID, p.FAB_GROUP, e.GMP_ENV_ID, e.GMP_TYPE_NAME
+                  FROM PART_EQP p
+                  INNER JOIN EPMS_FAB_CIM_MAP         cim ON p.FAB_GROUP     = cim.FAB_GROUP
+                  INNER JOIN EPMS_FAB_CIM_GMP_ENV_MAP m   ON cim.FAB_CIM_ENV = m.FAB_CIM_ENV
+                  INNER JOIN EPMS_PMS_GMP_EQP         e   ON m.GMP_ENV_ID    = e.GMP_ENV_ID
+                                                        AND p.EQP_ID         = e.EQP_ID
+                 WHERE p.SECT_ID = :sectId
+            ),
+            CTE_GMP_FORMS AS (
+                SELECT DISTINCT seg.GMP_TYPE_NAME, f.FORM_NO
+                  FROM sect_eqp_gmp seg
+                  INNER JOIN EPMM_PMITEM_CFG_GMP c ON c.GMP_TYPE_NAME = seg.GMP_TYPE_NAME
+                  INNER JOIN EPMM_PMITEM_TO_FORM f ON f.PM_ITEM_SEQ   = c.PM_ITEM_SEQ
+                  INNER JOIN EPMM_PM_ITEM        t ON t.PM_ITEM_SEQ   = f.PM_ITEM_SEQ
+                 WHERE t.STATUS_ID IN ('IT05','IT06')
+            ),
+            CTE_PRDCTY_FUNCTIONS AS (
+                SELECT DISTINCT NVL(fo.PRDCTY_FUNCTION, 'EMPTY_PRDCTYFUNCTION') AS PRDCTY_FUNCTION
+                  FROM sect_eqp_gmp seg
+                  INNER JOIN PART_SECT         s  ON s.SECT_ID       = seg.SECT_ID
+                  INNER JOIN EPMM_TM_TOOL_INFO fo ON fo.PAIR_TOOL_ID = seg.EQP_ID
+                                                 AND fo.EE_DEPT_NAME  = s.DEPT_SHORT_NAME
             )
-            SELECT cs.gmp_type_name                      AS gmpTypeName,
-                   cs.prdcty_function                    AS prdctyFunction,
-                   cs.form_no                            AS formNo,
-                   CASE WHEN cfg.form_no IS NOT NULL
-                          AND cfg.status = 'ACTIVE'
-                        THEN 'Y' ELSE 'N' END            AS configuredFlag
-              FROM catalog_src cs
-              LEFT JOIN epmm_pm_certify_exam_cfg cfg
-                ON cfg.gmp_type_name    = cs.gmp_type_name
-               AND cfg.prdcty_function  = cs.prdcty_function
-               AND cfg.form_no          = cs.form_no
-             ORDER BY cs.gmp_type_name, cs.prdcty_function, cs.form_no
+            SELECT g.GMP_TYPE_NAME                                    AS gmpTypeName,
+                   pf.PRDCTY_FUNCTION                                 AS prdctyFunction,
+                   g.FORM_NO                                          AS formNo,
+                   CASE WHEN ec.FORM_NO IS NOT NULL AND ec.STATUS = 'ACTIVE'
+                        THEN 'Y' ELSE 'N' END                         AS configuredFlag
+              FROM CTE_GMP_FORMS g
+              CROSS JOIN CTE_PRDCTY_FUNCTIONS pf
+              LEFT JOIN EPMM_PM_CERTIFY_EXAM_CFG ec
+                     ON ec.GMP_TYPE_NAME   = g.GMP_TYPE_NAME
+                    AND ec.PRDCTY_FUNCTION = pf.PRDCTY_FUNCTION
+                    AND ec.FORM_NO         = g.FORM_NO
+             ORDER BY gmpTypeName, prdctyFunction, formNo
             """)
     @org.springframework.data.jpa.repository.QueryHints(
             @jakarta.persistence.QueryHint(name = QueryHints.FETCH_SIZE, value = "500"))
