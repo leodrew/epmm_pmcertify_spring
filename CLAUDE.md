@@ -86,8 +86,7 @@ or scraping (see the rollback table in section 64). Actuator exposure is trimmed
   `application.yaml` (`spring.cache.caffeine.spec`) — there is no `CacheConfig` bean; the cache-name
   constant lives on `ExamConfigService` (`CATALOG_BY_SECT`). Catalog reads are `@Cacheable`; **every
   mutation carries `@CacheEvict(allEntries = true)`** — keep that invariant when adding write paths.
-- **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead + time limiter,
-  all under the instance name `signOff` (configured in `application.yaml`).
+- **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead, both under the instance name `signOff` (configured in `application.yaml`); the effective call timeout is the RestTemplate read-timeout (`app.signoff.read-timeout`) — there is deliberately no `@TimeLimiter` (inert on synchronous methods).
 - **Transactions:** services are `@Transactional(readOnly = true)` by default (class-level on
   `ExamConfigService`/`CertifiedUserService`; per read method on `ExamResultService`).
   `ExamResultService.submit` is non-transactional orchestration: it delegates the two writes to a
