@@ -179,6 +179,8 @@ resilience4j:
 
 # External services
 app:
+  catalog:
+    max-rows: 5000                             # fail-fast cap for the unpaginated ?sectId= list
   signoff:
     base-url: ${SIGNOFF_URL:https://signoff-svc:8443/api/v1}
     connect-timeout: 3s

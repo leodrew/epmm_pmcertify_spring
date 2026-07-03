@@ -14,6 +14,7 @@ import com.tsmc.pmc.metrics.JdbcMetrics;
 import com.tsmc.pmc.metrics.Tracked;
 import com.tsmc.pmc.repository.ExamConfigRepository;
 import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
@@ -32,13 +33,16 @@ public class ExamConfigService {
     private final ExamConfigRepository repo;
     private final CatalogMetrics catalogMetrics;
     private final JdbcMetrics jdbcMetrics;
+    private final int catalogMaxRows;
 
     public ExamConfigService(ExamConfigRepository repo,
                              CatalogMetrics catalogMetrics,
-                             JdbcMetrics jdbcMetrics) {
+                             JdbcMetrics jdbcMetrics,
+                             @Value("${app.catalog.max-rows:5000}") int catalogMaxRows) {
         this.repo = repo;
         this.catalogMetrics = catalogMetrics;
         this.jdbcMetrics = jdbcMetrics;
+        this.catalogMaxRows = catalogMaxRows;
     }
 
     // ---------- Catalog (flat list, configured-or-not) ----------
@@ -55,6 +59,11 @@ public class ExamConfigService {
         String outcome = "success";
         try {
             List<AvailableExamFormView> views = repo.findCatalogBySect(sectId);
+            if (views.size() > catalogMaxRows) {
+                throw new BusinessException(
+                        "ExamConfigService.findCatalogBySect.failed.: result size " + views.size()
+                                + " exceeds app.catalog.max-rows " + catalogMaxRows);
+            }
             jdbcMetrics.recordFetch(views.size(), FETCH_SIZE);
             List<AvailableExamForm> result = views.stream()
                     .map(v -> new AvailableExamForm(
