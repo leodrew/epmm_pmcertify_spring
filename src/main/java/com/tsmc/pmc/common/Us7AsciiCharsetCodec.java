@@ -1,14 +1,20 @@
 package com.tsmc.pmc.common;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Two entry points:
- *   decode(byte[], charset)  — v21 — preferred, used when SQL returned RAW bytes
- *   decode(String, charset)  — v19 — fallback, used when bytes survived as ISO-8859-1
+ * Three entry points:
+ *   decode(byte[], charset)  — v21 — preferred read path, SQL returned RAW bytes
+ *   decode(String, charset)  — v19 — fallback read path (ISO-8859-1 survivors)
+ *   encode(String, charset)  —       write path, String -> bytes for CAST_TO_VARCHAR2 binds
  *
- * Both produce a String decoded from the named charset.
+ * All conversions target the named charset. encode() is strict (REPORT).
  */
 public final class Us7AsciiCharsetCodec {
 
@@ -39,5 +45,31 @@ public final class Us7AsciiCharsetCodec {
         if (raw.isEmpty()) return "";
         byte[] iso = raw.getBytes(StandardCharsets.ISO_8859_1);
         return new String(iso, Charset.forName(charsetName));
+    }
+
+    /**
+     * Write path — mirror of decode(byte[], charset): encode a Java String into
+     * the named charset's bytes for binding into a US7ASCII-declared column via
+     * UTL_RAW.CAST_TO_VARCHAR2(:raw) in native SQL (the inverse of CAST_TO_RAW).
+     *
+     * STRICT: unmappable/malformed input throws instead of silently writing '?'
+     * bytes — silent corruption is exactly what this machinery exists to prevent.
+     */
+    public static byte[] encode(String value, String charsetName) {
+        if (value == null) return null;
+        if (value.isEmpty()) return new byte[0];
+        CharsetEncoder encoder = Charset.forName(charsetName).newEncoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        try {
+            ByteBuffer buf = encoder.encode(CharBuffer.wrap(value));
+            byte[] out = new byte[buf.remaining()];
+            buf.get(out);
+            return out;
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException(
+                    "Us7AsciiCharsetCodec.encode.failed.: value contains characters not mappable to "
+                            + charsetName, e);
+        }
     }
 }
