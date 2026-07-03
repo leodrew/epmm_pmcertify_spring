@@ -86,8 +86,7 @@ public class CertifiedUserService {
             return result;
         } catch (RuntimeException e) {
             outcome = "failed";
-            throw new BusinessException(
-                    "CertifiedUserService.findGroupCertificationsForSection.failed.: " + e.getMessage(), e);
+            throw e;   // infrastructure failures must surface as 500, not 422 (spec D3)
         } finally {
             sample.stop(qualMetrics.queryTimer(outcome));
         }
