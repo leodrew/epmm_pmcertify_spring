@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -21,12 +21,10 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <springdoc.version>2.5.0</springdoc.version>
-        <resilience4j.version>2.2.0</resilience4j.version>
-        <oracle.jdbc.version>23.3.0.23.09</oracle.jdbc.version>
-        <hibernate-micrometer.version>6.4.4.Final</hibernate-micrometer.version>
-        <caffeine.version>3.1.8</caffeine.version>
-        <lombok.version>1.18.32</lombok.version>
+        <!-- Not managed by the Boot BOM — explicit versions required.
+             springdoc 2.8.x is the Boot 3.4/3.5-compatible line. -->
+        <springdoc.version>2.8.9</springdoc.version>
+        <resilience4j.version>2.3.0</resilience4j.version>
     </properties>
 
     <dependencies>
@@ -56,7 +54,6 @@
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
-            <version>${caffeine.version}</version>
         </dependency>
 
         <!-- Observability -->
@@ -71,7 +68,6 @@
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-micrometer</artifactId>
-            <version>${hibernate-micrometer.version}</version>
         </dependency>
 
         <!-- Resilience4j -->
@@ -97,14 +93,12 @@
         <dependency>
             <groupId>com.oracle.database.jdbc</groupId>
             <artifactId>ojdbc11</artifactId>
-            <version>${oracle.jdbc.version}</version>
         </dependency>
 
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
             <scope>provided</scope>
         </dependency>
 
