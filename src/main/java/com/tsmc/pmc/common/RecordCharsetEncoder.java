@@ -60,7 +60,9 @@ public class RecordCharsetEncoder {
         List<Spec> specs = new ArrayList<>(components.length);
         for (RecordComponent rc : components) {
             CharsetEncode ce = rc.getAnnotation(CharsetEncode.class);
-            specs.add(new Spec(rc.getName(), rc.getAccessor(), ce == null ? null : ce.value()));
+            Method accessor = rc.getAccessor();
+            accessor.setAccessible(true);   // declaring class may be non-public (same trap as the decoder)
+            specs.add(new Spec(rc.getName(), accessor, ce == null ? null : ce.value()));
         }
         return specs;
     }
