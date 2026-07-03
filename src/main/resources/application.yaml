@@ -39,15 +39,16 @@ spring:
     driver-class-name: oracle.jdbc.OracleDriver
     hikari:                                    # v23 §9
       pool-name: epmm-hikari
-      maximum-pool-size: 60
-      minimum-idle: 10
+      auto-commit: false                       # REQUIRED pair of hibernate.connection.provider_disables_autocommit=true
+      maximum-pool-size: 20                    # fixed, right-sized: read-heavy + cached service
+      minimum-idle: 20                         # = max ⇒ fixed pool (no resize latency)
       connection-timeout: 5000
       idle-timeout: 600000
       max-lifetime: 1800000
-      keepalive-time: 60000                    # v23 §10 — defends against Oracle idle reaper
+      keepalive-time: 300000                   # defends Oracle idle reaper; < max-lifetime
       validation-timeout: 3000
       leak-detection-threshold: 30000          # v23 §10 — log warning on long-held conns
-      connection-test-query: SELECT 1 FROM DUAL
+      # NO connection-test-query: ojdbc11 is JDBC4 — Hikari uses the cheaper Connection.isValid()
       data-source-properties:
         oracle.jdbc.implicitStatementCacheSize: 50    # v23 §11.3
         oracle.jdbc.defaultRowPrefetch: 100           # v23 §11.2
