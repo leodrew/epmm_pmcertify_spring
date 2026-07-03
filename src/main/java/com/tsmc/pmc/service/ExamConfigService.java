@@ -1,6 +1,5 @@
 package com.tsmc.pmc.service;
 
-import com.tsmc.pmc.config.CacheConfig;
 import com.tsmc.pmc.dto.PageResponse;
 import com.tsmc.pmc.dto.examcfg.AvailableExamForm;
 import com.tsmc.pmc.dto.examcfg.AvailableExamFormView;
@@ -30,6 +29,9 @@ public class ExamConfigService {
 
     private static final int FETCH_SIZE = 100;       // v23 §11.2 — also configured in YAML
 
+    /** Single cache of this service. Cache manager/spec comes from spring.cache.* in application.yaml. */
+    static final String CATALOG_BY_SECT = "catalog-by-sect";
+
     private final ExamConfigRepository repo;
     private final CatalogMetrics catalogMetrics;
     private final JdbcMetrics jdbcMetrics;
@@ -52,7 +54,7 @@ public class ExamConfigService {
      * v23 §13: cached for 10 min per sectId.
      * v23 §18: dedicated timer + result-size summary.
      */
-    @Cacheable(value = CacheConfig.CATALOG_BY_SECT, key = "#sectId")
+    @Cacheable(value = CATALOG_BY_SECT, key = "#sectId")
     @Tracked
     public List<AvailableExamForm> findCatalogBySect(String sectId) {
         Timer.Sample sample = Timer.start();
@@ -103,7 +105,7 @@ public class ExamConfigService {
 
     @Tracked
     @Transactional
-    @CacheEvict(value = CacheConfig.CATALOG_BY_SECT, allEntries = true)
+    @CacheEvict(value = CATALOG_BY_SECT, allEntries = true)
     public ExamConfigDto create(ExamConfigCreateRequest req) {
         if (repo.findByCompositeKey(req.gmpTypeName(), req.prdctyFunction(), req.formNo()).isPresent()) {
             throw new BusinessException(
@@ -122,7 +124,7 @@ public class ExamConfigService {
 
     @Tracked
     @Transactional
-    @CacheEvict(value = CacheConfig.CATALOG_BY_SECT, allEntries = true)
+    @CacheEvict(value = CATALOG_BY_SECT, allEntries = true)
     public List<ExamConfigDto> batchUpsert(ExamConfigBatchRequest req) {
         if (req.items() == null || req.items().isEmpty()) {
             throw new IllegalArgumentException(
@@ -149,7 +151,7 @@ public class ExamConfigService {
 
     @Tracked
     @Transactional
-    @CacheEvict(value = CacheConfig.CATALOG_BY_SECT, allEntries = true)
+    @CacheEvict(value = CATALOG_BY_SECT, allEntries = true)
     public int batchSoftDelete(ExamConfigBatchRequest req) {
         if (req.items() == null || req.items().isEmpty()) return 0;
         int affected = 0;
