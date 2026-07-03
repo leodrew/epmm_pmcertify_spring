@@ -73,6 +73,25 @@ class CertifiedUserServiceTest {
     }
 
     @Test
+    void nullChineseName_normalizedToEmptyString_notOmitted() {
+        GroupUserCertificationView v = new GroupUserCertificationView() {
+            @Override public String getGmpTypeName() { return "GMP01"; }
+            @Override public String getPrdctyFunction() { return "F1"; }
+            @Override public String getEmplId() { return "T9"; }
+            @Override public String getTsmcAcctName() { return "SVC"; }
+            @Override public byte[] getEmplChnsName() { return null; }
+            @Override public Boolean getIsCertified() { return false; }
+        };
+        when(repo.findGroupCertificationsForSection(any(), any(), any(), anyInt()))
+                .thenReturn(List.of(v));
+
+        List<GroupCertification> result =
+                service().findGroupCertificationsForSection("S1", null, null);
+
+        assertThat(result.get(0).userList().get(0).emplChnsName()).isEmpty();
+    }
+
+    @Test
     void infrastructureFailure_propagatesAsDataAccessException_not422Business() {
         when(repo.findGroupCertificationsForSection(any(), any(), any(), anyInt()))
                 .thenThrow(new DataRetrievalFailureException("ORA-00942"));

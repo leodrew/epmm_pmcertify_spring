@@ -21,4 +21,9 @@ public record CertifiedUserRow(
 
         @Schema(description = "Whether this user is certified for the (gmp,function) group",
                 example = "true") Boolean isCertified
-) { }
+) {
+    /** Contract guarantee: emplChnsName is never null in responses — NULL DB values normalize to "". */
+    public CertifiedUserRow {
+        emplChnsName = emplChnsName == null ? "" : emplChnsName;
+    }
+}
