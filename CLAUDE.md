@@ -102,8 +102,8 @@ or scraping (see the rollback table in section 64). Actuator exposure is trimmed
 `part.part_user.empl_chns_name` is declared `US7ASCII` but actually stores **MS950 (Big5)** bytes for
 Chinese names. To bypass NLS conversion, the native query in `CertifiedUserRepository` wraps it in
 `UTL_RAW.CAST_TO_RAW(...)` so JDBC returns raw `byte[]`; the projection getter returns `byte[]`; and
-`CertifiedUserService` decodes it with the `MS950` charset. The reusable machinery is `@CharsetDecode`,
-`RecordCharsetDecoder`, and `Us7AsciiCharsetCodec` in `common/`. Symptom of a broken path: `?` or
+`CertifiedUserService` decodes it with the `MS950` charset. The reusable machinery is `@CharsetDecode`/`RecordCharsetDecoder` (read) and
+`@CharsetEncode`/`RecordCharsetEncoder`/`Us7AsciiCharsetCodec.encode` (write, strict) in `common/`. Symptom of a broken path: `?` or
 `????` instead of real names. NULL `EMPL_CHNS_NAME` values are normalized to `""` by
 `CertifiedUserRow`'s compact constructor — the response contract guarantees the field is always
 present.
@@ -127,6 +127,14 @@ Before deploying, search-replace the placeholders called out in section 1 of the
 (`registry.tsmc.com/epmm/pm-certify`, `${IMAGE_TAG}`, `epmm-pm-certify.tsmc.com`, namespace `epmm`,
 `ora-host:1521/SVC`, `signoff-svc:8443/...`). JVM container flags are passed via `JAVA_TOOL_OPTIONS`
 (`MaxRAMPercentage=70`).
+
+## Baseline for other projects
+
+`docs/baseline/spring-boot-baseline.md` holds the numbered rules other EPMM Spring Boot
+services follow (in their own repos — no shared starter), with this repo as the reference
+implementation; `docs/baseline/adoption-migration-guide.md` is the phased migration plan.
+When changing exception advice, metrics, charset codec, or config contracts here, keep the
+baseline doc in sync — every rule cites a file in this repo.
 
 ## Reading the historical skeleton document
 
