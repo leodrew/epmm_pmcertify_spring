@@ -2,7 +2,6 @@ package com.tsmc.pmc.client;
 
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -41,7 +40,8 @@ public class SignOffClient {
 
     @CircuitBreaker(name = CB_NAME)
     @Bulkhead(name = CB_NAME)
-    @TimeLimiter(name = CB_NAME)
+    // No @TimeLimiter: it only acts on CompletionStage returns; the effective
+    // timeout here is the RestTemplate read-timeout (app.signoff.read-timeout).
     public SignOffResponse requestSignOff(SignOffRequest req) {
         Timer.Sample sample = Timer.start();
         try {

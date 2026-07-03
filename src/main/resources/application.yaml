@@ -171,11 +171,6 @@ resilience4j:
       signOff:
         max-concurrent-calls: 20
         max-wait-duration: 1s
-  timelimiter:
-    instances:
-      signOff:
-        timeout-duration: 8s
-        cancel-running-future: true
 
 # External services
 app:

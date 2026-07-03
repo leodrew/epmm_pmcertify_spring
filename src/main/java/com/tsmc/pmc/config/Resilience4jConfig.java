@@ -1,7 +1,6 @@
 package com.tsmc.pmc.config;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
@@ -13,8 +12,11 @@ public class Resilience4jConfig {
 
     private static final Logger log = LoggerFactory.getLogger(Resilience4jConfig.class);
 
-    @Autowired
-    private CircuitBreakerRegistry registry;
+    private final CircuitBreakerRegistry registry;
+
+    public Resilience4jConfig(CircuitBreakerRegistry registry) {
+        this.registry = registry;
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     public void logCircuitBreakerOnReady() {

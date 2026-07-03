@@ -16,11 +16,14 @@ import java.util.Map;
 @RequestMapping("/rs/EpmmPmCertify/api/v1/info")
 public class InfoController {
 
-    @Value("${spring.application.name}")
-    private String appName;
+    private final String appName;
+    private final String env;
 
-    @Value("${ENV:prod}")
-    private String env;
+    public InfoController(@Value("${spring.application.name}") String appName,
+                          @Value("${ENV:prod}") String env) {
+        this.appName = appName;
+        this.env = env;
+    }
 
     @Operation(
             summary = "Service info",
