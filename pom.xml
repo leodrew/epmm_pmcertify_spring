@@ -33,6 +33,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <!-- WebClient (external HTTP calls) — brings spring-webflux + reactor-netty.
+             App stays a SERVLET/Tomcat app: with spring-boot-starter-web also present,
+             Boot deduces WebApplicationType.SERVLET (DispatcherServlet wins). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>

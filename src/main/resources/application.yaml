@@ -182,6 +182,7 @@ app:
     base-url: ${SIGNOFF_URL:https://signoff-svc:8443/api/v1}
     connect-timeout: 3s
     read-timeout: 8s
+    max-connections: 20                        # bounded Reactor Netty connection pool
   # CORS is enforced at the Istio VirtualService (k8s/virtualservice.yaml) — not in the app.
 
 logging:
