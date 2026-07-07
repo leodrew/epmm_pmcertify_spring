@@ -379,8 +379,9 @@ git commit -m "feat(skill): scaffold spring-boot-service skill router (SKILL.md)
 - `src/main/java/com/tsmc/pmc/common/ApiResponse.java` — the envelope record + factory methods
 - `src/main/java/com/tsmc/pmc/exception/BusinessException.java` — the 422 marker
 - `src/main/java/com/tsmc/pmc/common/GlobalExceptionHandler.java` — the single `@RestControllerAdvice` (all handlers, incl. `handleParamValidation`, `handleDb`, `handleAny` with `(ref: traceId)`)
-- `src/main/java/com/tsmc/pmc/controller/CertifiedUserController.java` — a controller showing `@Valid` body + param constraints, envelope return, prefix `@RequestMapping`
-- `src/main/java/com/tsmc/pmc/service/CertifiedUserService.java` — a catch→`BusinessException` domain-translation block (the ONLY sanctioned catch)
+- `src/main/java/com/tsmc/pmc/controller/ExamConfigController.java` — a controller showing `@Valid @RequestBody` (`create` line 140; `batchUpsert`/`batchSoftDelete` 146/152) AND `@PathVariable @NotBlank` params (159–161), envelope return, prefix `@RequestMapping`
+- `src/main/java/com/tsmc/pmc/controller/CertifiedUserController.java` — the query-param constraint case: `@RequestParam @NotBlank String sectId` (line 52), envelope return
+- `src/main/java/com/tsmc/pmc/service/ExamConfigService.java` — the real direct `throw new BusinessException(...)` guards matching the message convention: `findCatalogBySect` (over-cap), `get` (`orElseThrow` not-found), `create` (duplicate composite key). NOTE: no catch→`BusinessException` translation exists anywhere in `src/main` — a prior merged commit (`60e26d6`) removed it to comply with rule 1.5, so do NOT look for one; the message-convention snippet is a direct validation throw.
 
 - [ ] **Step 1: Write the doc skeleton with extracted snippets**
 
@@ -388,8 +389,8 @@ Create `skills/spring-boot-service/references/web-contract.md` with these sectio
 1. `## The envelope` — `ApiResponse<T>` (from ApiResponse.java) + rule: every endpoint returns it.
 2. `## One advice maps everything` — GlobalExceptionHandler.java verbatim + the 400/422/500 table (400 = body/param validation, missing param, type mismatch, malformed JSON; 422 = `BusinessException` only; 500 = `DataAccessException`/unexpected).
 3. `## Sanitized 500s` — the `handleDb`/`handleAny` snippet + rule: generic message + `(ref: <traceId>)`, full detail only in logs (traceId from the logging filter — link `logging.md`).
-4. `## Message convention` — `<ClassName>.<methodName>.failed.: <reason>` with the `BusinessException` throw from CertifiedUserService.java.
-5. `## Edge validation` — CertifiedUserController.java `@Valid` + param constraints; note Spring 6.1 built-in method validation (do NOT add `@Validated` to controllers; `handleParamValidation` handles `HandlerMethodValidationException`).
+4. `## Message convention` — `<ClassName>.<methodName>.failed.: <reason>` with a real direct `throw new BusinessException(...)` from `ExamConfigService.java` (use the `create` duplicate-key guard and/or the `findCatalogBySect` over-cap guard).
+5. `## Edge validation` — the `@Valid @RequestBody` handlers from `ExamConfigController.java` (`create`/`batchUpsert`) AND the param-constraint cases (`@PathVariable @NotBlank` in `ExamConfigController`, `@RequestParam @NotBlank sectId` in `CertifiedUserController`); note Spring 6.1 built-in method validation (do NOT add `@Validated` to controllers; `handleParamValidation` handles `HandlerMethodValidationException`).
 6. `## Throw, don't handle` — the authored rule + example in Step 2.
 
 - [ ] **Step 2: Write the authored "throw, don't handle" section**
@@ -443,12 +444,20 @@ try {
 This governs the **throw site**, complementing "one advice maps everything." It does
 not contradict "never wrap infrastructure exceptions in `BusinessException`": you only
 translate genuine domain conditions to 422; `DataAccessException` and the unexpected
-stay untouched and become 500.
+stay untouched and become 500. This is not hypothetical — the reference repo once
+caught every `RuntimeException` in a service and wrapped it into `BusinessException`,
+mis-reporting DB failures (e.g. `ORA-00942`) as 422; that catch was removed so infra
+errors surface as 500. In current code, services throw `BusinessException` only via
+**direct validation guards** (see `ExamConfigService`), never from a catch.
 ````
+
+> The two GOOD snippets above are authored illustrations of the pattern (not extracted
+> from a single file). The real, extractable direct-throw form is `ExamConfigService`'s
+> guards; keep these illustrations verbatim as written.
 
 - [ ] **Step 3: Append the provenance footer**
 
-Use the template from Global Constraints, listing all five source paths above and the current HEAD sha (`git rev-parse HEAD`).
+Use the template from Global Constraints, listing all six source paths above (ApiResponse, BusinessException, GlobalExceptionHandler, ExamConfigController, CertifiedUserController, ExamConfigService) and the current HEAD sha (`git rev-parse HEAD`).
 
 - [ ] **Step 4: Verify snippet fidelity**
 
