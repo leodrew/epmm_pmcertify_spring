@@ -434,6 +434,154 @@ errors surface as 500. In current code, services throw `BusinessException` only 
 > from a single file). The real, extractable direct-throw form is `ExamConfigService`'s
 > guards; keep these illustrations verbatim as written.
 
+## Records both ways + real Swagger examples
+
+Both request and response bodies are `record` types — immutable boundary DTOs,
+never the JPA entity. Requests are Bean-Validated at the edge with `@Valid` plus
+per-component constraints (`@NotBlank`, `@NotNull`, `@Min`/`@Max`); every
+component — request or response — carries a real-value `@Schema(example=…)` so
+Swagger renders concrete payloads instead of empty schemas; and operations with
+more than one realistic scenario add named `@ExampleObject` entries so the docs
+show actual shapes, not just per-field examples stitched together.
+
+**Request record — validation at the edge:**
+
+```java
+package com.tsmc.pmc.dto.exam;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
+import java.time.Instant;
+
+@Schema(description = "Submission of a new exam result")
+public record ExamResultCreateRequest(
+        @NotBlank String tsmcAcctName,
+        @NotBlank String gmpTypeName,
+        @NotBlank String prdctyFunction,
+        @NotBlank String formNo,
+        @NotNull @Min(0) @Max(100) Integer score,
+        Instant examTime,
+        @NotBlank String updateUser
+) { }
+```
+
+Paired with `@Valid @RequestBody ExamResultCreateRequest req` on the controller
+method, a violation of any of these constraints never reaches the service — it
+short-circuits into `MethodArgumentNotValidException`, which `handleValidation`
+(above) maps to 400 with `err = "validation.failed.: <field>: <message>"`.
+
+**Response record — real values on every component:**
+
+```java
+package com.tsmc.pmc.dto.exam;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.Instant;
+
+@Schema(description = "Exam result with sign-off status")
+public record ExamResultDto(
+        @Schema(example = "12345") Long id,
+        @Schema(example = "ALICE") String tsmcAcctName,
+        @Schema(example = "GMP01") String gmpTypeName,
+        @Schema(example = "F-LITHO-01") String prdctyFunction,
+        @Schema(example = "FORM-A1") String formNo,
+        @Schema(example = "85") Integer score,
+        @Schema(description = "When the exam was taken") Instant examTime,
+        @Schema(description = "PENDING / SIGNED / NOT_REQUIRED / FAILED",
+                example = "SIGNED") String signOffStatus,
+        @Schema(description = "Last user to modify") String updateUser,
+        @Schema(description = "Last modification time") Instant updateTime
+) { }
+```
+
+Every domain-meaningful field (`id`, `tsmcAcctName`, the composite-key parts,
+`score`, `signOffStatus`) carries an `example` — a consumer reading the
+generated OpenAPI doc sees `"ALICE"` / `"GMP01"` / `"SIGNED"`, not a bare
+`"string"` placeholder. Fields where a realistic value wouldn't add information
+(`examTime`, `updateUser`, `updateTime`) still get a `description` so the
+field's meaning is documented even without an example.
+
+**Named examples for multi-scenario responses:**
+
+`ExamConfigController.list` is dual-mode (see "Edge validation" above), so a
+single per-field `@Schema(example=…)` on the return type can't show both
+shapes — the endpoint attaches two named `@ExampleObject` entries to the 200
+response instead. The excerpt below is the `@ApiResponses` block on `list`,
+from the annotation through its closing brace immediately preceding
+`@GetMapping` (`ExamConfigController.java`, current lines 54–98):
+
+```java
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "Success — flat list (catalog) or paged response (group)",
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = {
+                                    @ExampleObject(
+                                            name = "Catalog mode",
+                                            summary = "When sectId is provided",
+                                            value = """
+                                                    {
+                                                      "success": true,
+                                                      "result": [
+                                                        { "gmpTypeName": "GMP01", "prdctyFunction": "F-LITHO-01",
+                                                          "formNo": "FORM-A1", "configured": true  },
+                                                        { "gmpTypeName": "GMP01", "prdctyFunction": "F-LITHO-01",
+                                                          "formNo": "FORM-A2", "configured": false }
+                                                      ],
+                                                      "err": ""
+                                                    }"""
+                                    ),
+                                    @ExampleObject(
+                                            name = "Group mode",
+                                            summary = "When gmpTypeName + prdctyFunction are provided",
+                                            value = """
+                                                    {
+                                                      "success": true,
+                                                      "result": {
+                                                        "content": [
+                                                          { "gmpTypeName": "GMP01", "prdctyFunction": "F-LITHO-01",
+                                                            "formNo": "FORM-A1", "isExamForm": true,
+                                                            "status": "ACTIVE", "updateUser": "alice" }
+                                                        ],
+                                                        "page": 0, "size": 20, "totalElements": 1, "last": true
+                                                      },
+                                                      "err": ""
+                                                    }"""
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", ref = "#/components/responses/ValidationError"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", ref = "#/components/responses/InternalError")
+    })
+```
+
+> Fidelity note: the block above decorates the **200 response** of `list`, a
+> `GET` endpoint — `GET` has no request body, so these two named examples show
+> the catalog-mode vs. group-mode *response* shapes, not a request body. The
+> `content = @Content(examples = { @ExampleObject(...) })` mechanism is
+> identical wherever it's applied; on a `POST` endpoint such as `create` or
+> `batchUpsert`, the same construct hangs off `@RequestBody` instead of a
+> response `@ApiResponse`.
+
+**Tier-2 (research-backed):** Java `record`s are the recommended Spring Boot 3
+DTO shape for both directions of a controller boundary — immutable, Jackson
+serializes/deserializes them natively, and Bean Validation annotations on the
+components are enforced by `@Valid` the same as on a class. Pair field-level
+`@Schema(example=…)` (documents every field, even in a mostly-empty payload)
+with operation-level `@ExampleObject` (documents whole realistic
+payloads/scenarios) for complete, real-value OpenAPI docs:
+- https://www.baeldung.com/spring-rest-openapi-documentation
+- https://springdoc.org/faq.html
+- https://bell-sw.com/blog/ultimate-guide-to-using-dtos-with-spring-boot/
+
 ---
 ### Provenance & verification
 - Traced from `epmm-pm-certify`:
@@ -443,6 +591,9 @@ errors surface as 500. In current code, services throw `BusinessException` only 
   - `src/main/java/com/tsmc/pmc/controller/ExamConfigController.java`
   - `src/main/java/com/tsmc/pmc/controller/CertifiedUserController.java`
   - `src/main/java/com/tsmc/pmc/service/ExamConfigService.java`
-- Commit: `23abfba3e3ce20784a779209444e0c2d9cd6b973`
-- Tier: 1 (extracted-from-green — `./mvnw clean package` + `./mvnw test` green at that commit)
+  - `src/main/java/com/tsmc/pmc/dto/exam/ExamResultCreateRequest.java` (added for "Records both ways + real Swagger examples")
+  - `src/main/java/com/tsmc/pmc/dto/exam/ExamResultDto.java` (added for "Records both ways + real Swagger examples")
+- Commit: `23abfba3e3ce20784a779209444e0c2d9cd6b973` (original sections above); `b7bcb3c5f4e4b07fb28c26bb29ed7980799ad460` ("Records both ways + real Swagger examples" section, added 2026-07-08 — current HEAD as of that addition)
+- Tier: 1 (extracted-from-green — `./mvnw clean package` + `./mvnw test` green at that commit) for every `.java` source listed above, including the two added for "Records both ways + real Swagger examples" and the reused `ExamConfigController.java` excerpt
+- Tier: 2 (research-backed) for the DTO/records best-practice note in "Records both ways + real Swagger examples" — https://www.baeldung.com/spring-rest-openapi-documentation , https://springdoc.org/faq.html , https://bell-sw.com/blog/ultimate-guide-to-using-dtos-with-spring-boot/
 - Adapt: rename package `com.tsmc.pmc.*` → your base package; bean/property names noted inline.
