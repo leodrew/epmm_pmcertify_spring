@@ -86,7 +86,7 @@ or scraping (see the rollback table in section 64). Actuator exposure is trimmed
   `application.yaml` (`spring.cache.caffeine.spec`) — there is no `CacheConfig` bean; the cache-name
   constant lives on `ExamConfigService` (`CATALOG_BY_SECT`). Catalog reads are `@Cacheable`; **every
   mutation carries `@CacheEvict(allEntries = true)`** — keep that invariant when adding write paths.
-- **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead, both under the instance name `signOff` (configured in `application.yaml`); the effective call timeout is the RestTemplate read-timeout (`app.signoff.read-timeout`) — there is deliberately no `@TimeLimiter` (inert on synchronous methods).
+- **Resilience:** `SignOffClient` is wrapped by Resilience4j circuit breaker + bulkhead, both under the instance name `signOff` (configured in `application.yaml`). `SignOffClient` now uses **WebClient** (not `RestTemplate`, which has been in maintenance mode since Spring Framework 6.1): the effective call timeout is the WebClient connector's `responseTimeout` (`app.signoff.read-timeout`), backed by a `.block(ceiling)` upper bound just above it — there is deliberately no `@TimeLimiter` (inert on synchronous methods).
 - **Transactions:** services are `@Transactional(readOnly = true)` by default (class-level on
   `ExamConfigService`/`CertifiedUserService`; per read method on `ExamResultService`).
   `ExamResultService.submit` is non-transactional orchestration: it delegates the two writes to a
@@ -135,6 +135,9 @@ services follow (in their own repos — no shared starter), with this repo as th
 implementation; `docs/baseline/adoption-migration-guide.md` is the phased migration plan.
 When changing exception advice, metrics, charset codec, or config contracts here, keep the
 baseline doc in sync — every rule cites a file in this repo.
+
+`skills/spring-boot-service/` packages the same rules as a reusable Claude Code skill (`SKILL.md`
++ topic references under `references/`) for adopting projects to load directly.
 
 ## Reading the historical skeleton document
 

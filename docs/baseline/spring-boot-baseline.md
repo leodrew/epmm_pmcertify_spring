@@ -45,6 +45,15 @@ genuine domain-rule violations.
 internal text appears in any 500 body.
 *Reference:* `src/test/java/com/tsmc/pmc/common/GlobalExceptionHandlerWebTest.java`.
 
+**1.7 (MUST)** Business logic throws; it never builds an error response itself and never swallows
+an exception. Every exception propagates to the single `@RestControllerAdvice`, the only place
+that turns an exception into the envelope + HTTP status. The only sanctioned `catch` is a
+deliberate domain translation into `BusinessException`.
+*Reference:* `skills/spring-boot-service/references/web-contract.md` ("Throw, don't handle");
+`src/main/java/com/tsmc/pmc/service/CertifiedUserService.java`.
+*Prevents:* per-endpoint ad-hoc `try/catch` that duplicates or drifts from the advice, and
+swallow-and-null failures the client and advice never see.
+
 ## 2. Metrics rules
 
 **2.1 (MUST)** Time service methods with an aspect-driven timer (`@Tracked` →
@@ -131,9 +140,12 @@ behavior pinned by `src/test/java/com/tsmc/pmc/service/ExamConfigServiceCacheTes
 *Prevents:* stale reads after writes; two config sources drifting.
 
 **4.5 (MUST)** Every external call is wrapped in resilience: circuit breaker + bulkhead + a REAL
-timeout (client-level read timeout). `@TimeLimiter` MUST NOT be used on synchronous methods —
-it only acts on `CompletionStage` returns and is silently inert otherwise.
-*Reference:* `src/main/java/com/tsmc/pmc/client/SignOffClient.java`.
+timeout — the WebClient connector's `responseTimeout` paired with a `.block(ceiling)` upper bound
+just above it. External HTTP calls use **WebClient**, not `RestTemplate` (`RestTemplate` has been
+in maintenance mode since Spring Framework 6.1 — new code does not start on it). `@TimeLimiter`
+MUST NOT be used on synchronous methods — it only acts on `CompletionStage` returns and is silently
+inert otherwise.
+*Reference:* `src/main/java/com/tsmc/pmc/client/SignOffClient.java` (now WebClient).
 *Prevents:* the inert-annotation false sense of safety this repo removed.
 
 **4.6 (MUST — the autocommit pairing)** If Hibernate is told
@@ -165,3 +177,16 @@ full-context load, web slices asserting the envelope/error contract, JPQL reposi
 H2, service unit tests. *Reference:* `src/test/java/com/tsmc/pmc/` and the `test` profile
 `src/test/resources/application-test.yaml`.
 *Prevents:* unverifiable "compliance" and unupgradeable services.
+
+**4.11 (MUST)** Controller request AND response bodies are Java `record` types — immutable
+boundary DTOs, never the JPA entity — Bean-Validated at the edge via `@Valid` plus per-component
+constraint annotations (`@NotBlank`, `@NotNull`, `@Min`/`@Max`, ...). Every component carries a
+real-value `@Schema(example=…)`, and operations provide realistic example payloads via
+`@ExampleObject` (on the relevant request or response `@Content` — this repo demonstrates it on
+the `list` GET's 200 response) so Swagger/OpenAPI renders concrete payloads, not empty schemas.
+*Reference:* `skills/spring-boot-service/references/web-contract.md`;
+`src/main/java/com/tsmc/pmc/dto/exam/ExamResultCreateRequest.java`,
+`src/main/java/com/tsmc/pmc/dto/exam/ExamResultDto.java`,
+`src/main/java/com/tsmc/pmc/controller/ExamConfigController.java` (`@ExampleObject` on the `list`
+response).
+*Prevents:* opaque, example-free Swagger docs that force consumers to guess payload shapes.
