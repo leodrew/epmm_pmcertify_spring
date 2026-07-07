@@ -789,6 +789,10 @@ In `docs/baseline/spring-boot-baseline.md`, rule **4.5**: change the reference f
 
 In `docs/baseline/spring-boot-baseline.md` section 1, add rule **1.7 (MUST)**: business logic throws; it never builds an error response or swallows exceptions — all exceptions reach the single advice; the only sanctioned catch is a domain translation to `BusinessException`. Reference: `skills/spring-boot-service/references/web-contract.md` and `CertifiedUserService.java`.
 
+- [ ] **Step 2b: Add the records-both-ways + real-Swagger-examples rule to the baseline**
+
+In `docs/baseline/spring-boot-baseline.md` section 4, add rule **4.11 (MUST)**: controller request AND response bodies are Java `record` types (immutable boundary types, never the entity), Bean-Validated at the edge via `@Valid` + constraint annotations on the components; every component carries a real-value `@Schema(example=…)` AND request bodies with realistic scenarios use `@ExampleObject` — so Swagger/OpenAPI renders concrete payloads, not empty schemas. Reference: `skills/spring-boot-service/references/web-contract.md`; `src/main/java/com/tsmc/pmc/dto/exam/ExamResultCreateRequest.java`, `ExamResultDto.java`, `src/main/java/com/tsmc/pmc/controller/ExamConfigController.java` (`@ExampleObject`).
+
 - [ ] **Step 3: Update CLAUDE.md external-call description**
 
 In `CLAUDE.md`, the Resilience section: replace "the effective call timeout is the RestTemplate read-timeout" with the WebClient connector `responseTimeout` + `.block(ceiling)` wording; note `SignOffClient` now uses WebClient. Add a one-line pointer to `skills/spring-boot-service/` under "Baseline for other projects".
@@ -805,6 +809,44 @@ Expected: BUILD SUCCESS.
 ```bash
 git add docs/baseline/spring-boot-baseline.md CLAUDE.md
 git commit -m "docs(baseline): rule 4.5 cites WebClient; add throw-dont-handle rule; point to skill"
+```
+
+---
+
+## Task 13: Extend `web-contract.md` — records both ways + real Swagger examples
+
+**Execution order:** run AFTER Task 11, BEFORE Task 12 (so Task 12's baseline sync references the finalized skill). Added 2026-07-08 per user request.
+
+**Files:**
+- Modify: `skills/spring-boot-service/references/web-contract.md`
+
+**Extract verbatim from:**
+- `src/main/java/com/tsmc/pmc/dto/exam/ExamResultCreateRequest.java` — a REQUEST record with Bean Validation (`@NotBlank`, `@NotNull @Min(0) @Max(100)`) + `@Schema`
+- `src/main/java/com/tsmc/pmc/dto/exam/ExamResultDto.java` — a RESPONSE record with real `@Schema(example=…)` on every component
+- `src/main/java/com/tsmc/pmc/controller/ExamConfigController.java` — the `@ExampleObject` named request-body examples (the `examples = { @ExampleObject(...) }` block, around lines 58–80)
+
+- [ ] **Step 1: Add the section**
+
+Append to `skills/spring-boot-service/references/web-contract.md` a new section `## Records both ways + real Swagger examples`:
+1. Rule: controller request AND response bodies are `record` types (immutable boundary types, never the entity), Bean-Validated at the edge via `@Valid`; every component carries a real-value `@Schema(example=…)`, and request bodies with realistic scenarios use `@ExampleObject` — so Swagger renders concrete payloads.
+2. Inline `ExamResultCreateRequest.java` verbatim (request record + validation constraints).
+3. Inline `ExamResultDto.java` verbatim (response record + real `@Schema(example=…)` values).
+4. Inline the `@ExampleObject` block from `ExamConfigController.java` verbatim (the operation's `@RequestBody` `content`/`examples`).
+5. A **Tier-2 (research-backed)** note: records are the recommended Spring Boot 3 DTO shape (immutable, Jackson-native, validate-at-boundary); pair field-level `@Schema(example=…)` with operation-level `@ExampleObject` for complete real-value docs. Cite: Baeldung "Documenting a Spring REST API Using OpenAPI 3.0", springdoc FAQ, BellSoft "Ultimate Guide to Using DTOs with Spring Boot".
+
+- [ ] **Step 2: Update the provenance footer**
+
+Add the three new source paths to `web-contract.md`'s existing provenance footer; mark the new inlines Tier 1 and the best-practice note Tier 2 (with URLs); bump the commit sha to current HEAD (`git rev-parse HEAD`).
+
+- [ ] **Step 3: Verify**
+
+Re-open the three sources; confirm the inlined snippets match line-for-line. Run `./mvnw -q -DskipTests compile` — green.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add skills/spring-boot-service/references/web-contract.md
+git commit -m "docs(skill): web-contract — records both ways + real Swagger examples (@Schema/@ExampleObject)"
 ```
 
 ---
