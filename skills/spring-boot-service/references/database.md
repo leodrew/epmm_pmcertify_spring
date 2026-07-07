@@ -105,6 +105,31 @@ public class ExamConfigService {
 performance win on a read-heavy service) and signals intent; each mutation method
 re-declares a plain `@Transactional` to get a read-write transaction.
 
+Placement is not one-size-fits-all. `ExamConfigService` and `CertifiedUserService` use
+the class-level default above; a service that isn't uniformly read-only — like
+`ExamResultService`, whose `submit` orchestrates writes — annotates each **read** method
+individually instead:
+
+```java
+    @Tracked
+    @Transactional(readOnly = true)
+    public PageResponse<ExamResultDto> list(String acctName, String gmp, String func, Pageable pageable) {
+        return PageResponse.of(repo.searchPaged(acctName, gmp, func, pageable).map(this::toDto));
+    }
+
+    @Tracked
+    @Transactional(readOnly = true)
+    public ExamResultDto get(Long id) {
+        return repo.findById(id)
+                .map(this::toDto)
+                .orElseThrow(() -> new BusinessException(
+                        "ExamResultService.get.failed.: not found id=" + id));
+    }
+```
+
+Both forms are valid: class-level when a service is read-dominant, per-read-method when it
+mixes reads with a non-transactional write orchestration (as `submit` below).
+
 `REQUIRES_NEW` lives on a **separate bean**, never as a private method on the caller:
 
 ```java
