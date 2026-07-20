@@ -1,0 +1,207 @@
+{
+  "project": "<SERVICE_NAME>",
+  "branchName": "ralph/<service-slug>-baseline",
+  "description": "Stand up a new EPMM Spring Boot service on the baseline: {success,result,err} envelope, one exception advice, traceId logging, bounded-cardinality metrics, Hikari/JPA transactions, WebClient + Resilience4j, Caffeine caching, and a no-Docker H2 test net. Each story's copy-ready detail lives in the spring-boot-service skill reference files.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Scaffold a buildable Spring Boot 3 / Java 17 Maven project",
+      "description": "As a developer, I need a compiling Maven project so every later story has a jar and a test harness. Follow references/server-resources.md 'Dependencies & wiring'.",
+      "acceptanceCriteria": [
+        "pom.xml inherits spring-boot-starter-parent 3.5.16 and targets Java 17; only springdoc (2.8.9) and resilience4j (2.3.0) carry an explicit <version>, everything else comes from the Boot BOM",
+        "Committed Maven wrapper (mvnw/mvnw.cmd); base package <base.package> with a @SpringBootApplication entry point",
+        "Constructor injection only across the codebase — no field or setter @Autowired",
+        "./mvnw -B clean package -DskipTests builds a jar"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "No-Docker H2 test profile plus context-load test",
+      "description": "As a developer, I need ./mvnw test to pass with no Docker or Oracle so every later story can prove itself green. Follow references/testing.md 'The no-Docker safety net' and 'Context load'.",
+      "acceptanceCriteria": [
+        "src/test/resources/application-test.yaml runs on in-memory H2 via SimpleDriverDataSource (bypassing Hikari), provider_disables_autocommit:false, ddl-auto:create-drop, an unreachable signoff URL",
+        "ApplicationContextTest (@SpringBootTest + @ActiveProfiles(\"test\")) loads the full context",
+        "./mvnw -B test passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Uniform {success,result,err} response envelope plus BusinessException",
+      "description": "As an API consumer, I need one uniform response shape for every endpoint. Add ApiResponse<T> and BusinessException per references/web-contract.md 'The envelope'.",
+      "acceptanceCriteria": [
+        "ApiResponse<T> record (boolean success, T result, String err) annotated @JsonInclude(JsonInclude.Include.ALWAYS) so err is always emitted",
+        "Only three factories: ok(T), ok(), error(String)",
+        "BusinessException extends RuntimeException as the one domain-rule-violation type (maps to HTTP 422 later)",
+        "./mvnw -B test passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "One exception advice: 400 / 422 / 500 with sanitized 500s",
+      "description": "As an API consumer, I need every error mapped to the envelope by exactly one advice, with 500s sanitized. Follow references/web-contract.md 'One advice maps everything', 'Sanitized 500s', 'Message convention'.",
+      "acceptanceCriteria": [
+        "Exactly one @RestControllerAdvice (GlobalExceptionHandler); no per-controller try/catch and no second advice",
+        "400 = request defects (@Valid body failures, param constraint/type-mismatch/missing, malformed JSON); 422 = BusinessException only; 500 = DataAccessException or any other unexpected Exception",
+        "500 bodies are sanitized: generic message + (ref: <traceId>) from MDC, never SQL/driver text/stack traces/class names; full detail logged server-side",
+        "Business messages follow the convention <ClassName>.<methodName>.failed.: <reason>",
+        "GlobalExceptionHandlerWebTest (@WebMvcTest + @MockitoBean) is green: 422 preserves the business message; a 500 body asserts it does NOT contain 'ORA-' or a class name; 400 for missing/mistyped params and malformed JSON",
+        "./mvnw -B test passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Request-correlation filter plus logging discipline",
+      "description": "As an operator, I need every log line correlated by a traceId and a strict never-log list. Follow references/logging.md.",
+      "acceptanceCriteria": [
+        "RequestLoggingFilter (@Order(HIGHEST_PRECEDENCE + 10)) reads inbound X-Request-Id or mints an 8-char id, puts it in MDC key 'traceId' before chain.doFilter, logs one line per request (method, uri, query, status, elapsed ms), and MDC.remove in finally; excludes /actuator, swagger-ui, v3/api-docs",
+        "Console log pattern includes [%X{traceId:-},%X{spanId:-}]; levels set per the reference (root and <base.package> INFO, hibernate SQL/bind INFO, hikari INFO)",
+        "Never-log discipline honored: no secrets/tokens, no PII beyond a user id, no raw SQL/driver/stack sent to clients",
+        "./mvnw -B test passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Service-timing aspect with the bounded-cardinality law",
+      "description": "As an operator, I need service timings without metric-cardinality blowups. Follow references/monitoring.md 'Time service methods with one aspect' and 'The bounded-cardinality law'.",
+      "acceptanceCriteria": [
+        "@Tracked annotation plus a single TrackedAspect @Around advice emit app.service.duration tagged by exactly class, method, outcome (success/failed)",
+        "No id, argument, return value, or user input is ever placed in a tag",
+        "MetricsCardinalityTest asserts outcome is present and an unbounded id tag is absent (assertNull)",
+        "./mvnw -B test passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Lock down the actuator surface plus SLO histogram buckets",
+      "description": "As an operator, I need a minimal actuator surface and SLO histograms for probes and scraping. Follow references/monitoring.md 'Meter naming & SLO buckets' and 'Actuator surface'.",
+      "acceptanceCriteria": [
+        "Actuator exposure is exactly health,info,prometheus,metrics; show-details:when_authorized; liveness group {livenessState,diskSpace}, readiness group {readinessState,db}; env/heapdump/threaddump never exposed",
+        "HistogramBucketsConfig MeterFilter beans attach SLO buckets to http.server.requests and app.service.duration; the uri tag is normalized (/actuator/**, /swagger/**, /api-docs/**, UNKNOWN)",
+        "No server.servlet.context-path; probes resolve at /actuator/health/liveness and /actuator/health/readiness",
+        "./mvnw -B test passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Oracle datasource: Hikari/Hibernate autocommit pairing, pool, JPA boundary",
+      "description": "As a developer, I need a correct Oracle datasource so @Transactional rollback works. Follow references/database.md 'The autocommit pairing', 'Pool contract', 'JPA boundary'.",
+      "acceptanceCriteria": [
+        "Hibernate provider_disables_autocommit:true is paired with Hikari auto-commit:false; connection handling_mode DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION",
+        "Fixed Hikari pool (maximum-pool-size == minimum-idle); no connection-test-query (JDBC4 Connection.isValid); keepalive-time < max-lifetime; leak-detection-threshold 30000; Oracle data-source-properties (statement cache, defaultRowPrefetch, connect/read timeouts)",
+        "open-in-view:false and ddl-auto:validate",
+        "./mvnw -B test passes (the H2 test profile overrides these to its own values)"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "First domain vertical slice: controller -> service -> repository (read path)",
+      "description": "As an API consumer, I need one real read endpoint that exercises the envelope, advice, metrics, and read-only transactions. Records both ways per references/web-contract.md 'Records both ways + real Swagger examples'; edge validation per 'Edge validation'; class-level read-only tx per references/database.md 'Transactions'.",
+      "acceptanceCriteria": [
+        "A controller under <ApiPrefix>/... returns ApiResponse<T>; request and response bodies are record DTOs (never the JPA entity), each component carrying a real-value @Schema(example=...)",
+        "Edge validation via @Valid @RequestBody and @NotBlank on @PathVariable/@RequestParam, with NO @Validated on the controller",
+        "The service is @Transactional(readOnly = true) at class level, backed by a Spring Data JPA repository",
+        "A @WebMvcTest slice pins the endpoint's envelope and a @DataJpaTest (H2) covers the JPQL repository method",
+        "./mvnw -B test passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "External HTTP call via WebClient + Resilience4j (circuit breaker + bulkhead)",
+      "description": "As a developer, I need an outbound call that is resilient and correctly timed. Follow references/external-calls.md 'Use WebClient, not RestTemplate', 'The blocking adapter', 'Resilience config'.",
+      "acceptanceCriteria": [
+        "The client uses WebClient over ReactorClientHttpConnector with a bounded ConnectionProvider (maxConnections, pendingAcquireTimeout), a connect timeout AND a connector responseTimeout, and a .block(ceiling) where ceiling = readTimeout + 2s",
+        "@CircuitBreaker(name=\"<instance>\") and @Bulkhead(name=\"<instance>\") share one instance name; resilience4j instances are configured in application.yaml (sliding window, failure-rate, slow-call, wait-in-open; bulkhead max-concurrent, max-wait)",
+        "No @TimeLimiter anywhere (inert on a synchronous method returning a plain value)",
+        "A unit test exercises the client against a mock/stub server",
+        "./mvnw -B test passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Write path with correct transaction boundaries (REQUIRES_NEW writer, no tx across network)",
+      "description": "As a developer, I need writes committed in their own transaction and never held across the external call. Follow references/database.md 'Transactions'.",
+      "acceptanceCriteria": [
+        "The write orchestrator method is NOT @Transactional; it delegates DB writes to a separate injected writer bean whose methods are @Transactional(propagation = REQUIRES_NEW)",
+        "The external call (US-010) is made OUTSIDE any DB transaction; a failed external call does not roll back the persisted row (left pending for reconcile)",
+        "REQUIRES_NEW genuinely applies because the call crosses a bean boundary (not self-invoked)",
+        "A Mockito service unit test covers the orchestration and the persisted-then-reconcile path",
+        "./mvnw -B test passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Caffeine caching on the read path with evict-on-every-write",
+      "description": "As a developer, I need cached reads that never go stale after a write. Follow references/caching.md 'Cache reads, evict on every write' and 'One config source'.",
+      "acceptanceCriteria": [
+        "The read from US-009 is @Cacheable on a named cache; the cache-name constant is declared once on the owning service",
+        "EVERY mutation path carries @CacheEvict(value = <CACHE_NAME>, allEntries = true)",
+        "The cache spec lives only in application.yaml (spring.cache.type:caffeine, cache-names, caffeine.spec maximumSize/expireAfterWrite/recordStats) — no hand-built CacheConfig/CaffeineCacheManager bean",
+        "A @SpringBootTest cache test proves a repeated read is served once and any write forces a fresh repository hit",
+        "./mvnw -B test passes"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "OPTIONAL: MS950/US7ASCII charset codec for a mislabeled Oracle column",
+      "description": "As a developer, I need Chinese names to survive an Oracle US7ASCII column that actually stores MS950/Big5 bytes. Follow references/charset-codec.md. DELETE this story if you have no such column (symptom would be values returning as ? or ????).",
+      "acceptanceCriteria": [
+        "Read path: the native query wraps the column in UTL_RAW.CAST_TO_RAW(...) so JDBC returns byte[]; the record component is annotated @CharsetDecode(\"MS950\") and decoded via the codec; NULL normalizes to \"\"",
+        "Write path (only if you issue such writes): @CharsetEncode + RecordCharsetEncoder.toParams(...) bound via UTL_RAW.CAST_TO_VARCHAR2(:param)",
+        "Strict encoding uses CodingErrorAction.REPORT — throws IllegalArgumentException (message prefix Us7AsciiCharsetCodec.encode.failed.) rather than silently writing ?; a test asserts every produced byte != 0x3F and that an unmappable character fails fast",
+        "./mvnw -B test passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Release-readiness: full build green plus document the native-query test gap",
+      "description": "As a maintainer, I need a clean full build and an honest record of what the no-Docker suite does not cover. Follow references/testing.md 'Migration exit evidence'.",
+      "acceptanceCriteria": [
+        "The four test shapes all exist and are green: context load, @WebMvcTest web slice, @DataJpaTest repository slice, Mockito service unit",
+        "README documents that native Oracle queries (UTL_RAW / vendor SQL) are excluded from the H2 suite and must be verified against real Oracle",
+        "./mvnw -B clean package passes (full build WITH tests, not -DskipTests)"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}
