@@ -28,6 +28,29 @@ every story lives in the **`spring-boot-service` skill** reference files
 > the target repo (installed as a Claude Code skill, or its `references/` copied
 > in) — the stories reference `references/<file>.md` by name.
 
+## Story map
+
+Fifteen ordered stories in `prd.json`, one concern each, covering all nine skill
+reference files. `id` == `priority`, so the loop works them top to bottom.
+
+| Story | Concern | Skill reference |
+|---|---|---|
+| US-001 | Scaffold, dependencies & wiring | `server-resources.md` |
+| US-002 | No-Docker H2 test net + context load | `testing.md` |
+| US-003 | `{success,result,err}` envelope | `web-contract.md` |
+| US-004 | One advice; 400/422/500; sanitized 500s; throw-don't-handle | `web-contract.md` |
+| US-005 | traceId filter + logging discipline | `logging.md` |
+| US-006 | Service-timing aspect + bounded-cardinality law | `monitoring.md` |
+| US-007 | Actuator surface + SLO histogram buckets | `monitoring.md` |
+| US-008 | Container memory, graceful shutdown, Tomcat threads, probes/prefix | `server-resources.md` |
+| US-009 | Datasource: autocommit pairing, pool, JPA boundary | `database.md` |
+| US-010 | Domain read slice (records both ways, edge validation, read-only tx) | `web-contract.md` + `database.md` |
+| US-011 | External call: WebClient + Resilience4j | `external-calls.md` |
+| US-012 | Write path: REQUIRES_NEW writer, no tx across a network call | `database.md` |
+| US-013 | Caffeine caching + evict-on-write | `caching.md` |
+| US-014 | *(optional)* MS950/US7ASCII charset codec | `charset-codec.md` |
+| US-015 | Release readiness + native-query test-gap doc | `testing.md` |
+
 ## Global invariants (never violate these, in any iteration)
 
 The skill's five non-negotiables. These are guardrails, not stories — every commit
@@ -89,5 +112,6 @@ These two files are driver-agnostic:
 - No shared starter library — each service copies the reference classes into its
   own repo.
 - No auto-DDL against Oracle (`ddl-auto: validate` only).
-- The charset codec story (US-013) is optional — delete it unless you have a
-  mislabeled US7ASCII column.
+- The charset codec story (US-014) is optional — delete it unless you have a
+  mislabeled US7ASCII column. Deleting it just leaves a harmless gap in the
+  `priority` sequence; the loop always picks the lowest `priority` with `passes: false`.
